@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="referrer" content="no-referrer" />
-  <title>Galaxy Christmas Tree · 星河粒子圣诞树</title>
+  <title>For 王玉婷 · 专属星河圣诞树 ✨</title>
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/long-cang/index.css" media="print" onload="this.media='all'" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/great-vibes/index.css" media="print" onload="this.media='all'" />
@@ -24,8 +24,8 @@
     id="greeting"
     class="greeting"
     title="点击编辑祝福语（Enter 确认）"
-    aria-label="圣诞祝福语，点击可修改"
-  >Merry Christmas</h1>
+    aria-label="专属祝福语，点击可修改"
+  >For 王玉婷</h1>
 
   <div class="toolbar" role="toolbar" aria-label="圣诞树控制栏">
     <button id="btn-rotate" class="tool-btn icon-btn" title="暂停/继续旋转 (Space)" aria-label="暂停自动旋转">❚❚</button>
@@ -33,6 +33,9 @@
     <button id="btn-mode" class="tool-btn" title="切换圣诞树与星云散开 (X)" aria-label="切换树形或星云模式">
       <span id="mode-label">星云散开</span>
     </button>
+    <button id="btn-heart" class="tool-btn" type="button" title="变身 3D 跳动银河大爱心 (L)" aria-pressed="false">心动时刻</button>
+    <button id="btn-tree-style" class="tool-btn" type="button" title="切换圣诞树造型（高定星河 / 公主裙摆 / 冰雪尖塔）(V)">树形：高定</button>
+    <button id="btn-meteor" class="tool-btn" type="button" title="召唤「王·玉·婷」星轨流星雨 (S)">流星雨</button>
     <button id="btn-photo-fireworks" class="tool-btn" type="button" aria-pressed="false">烟花秀</button>
 
     <div class="divider" aria-hidden="true"></div>
@@ -187,20 +190,20 @@
       </div>
       <label class="blessing-field">
         <span>称呼 / 抬头</span>
-        <input id="input-blessing-to" class="blessing-input" type="text" maxlength="40" placeholder="例如：TO: 亲爱的你" />
+        <input id="input-blessing-to" class="blessing-input" type="text" maxlength="40" placeholder="例如：TO: 亲爱的王玉婷" />
       </label>
       <label class="blessing-field">
         <span>祝福正文（每行一句）</span>
-        <textarea id="input-blessing-body" class="blessing-textarea" rows="6" placeholder="每行输入一句祝福语…"></textarea>
+        <textarea id="input-blessing-body" class="blessing-textarea" rows="6" placeholder="每行输入一句写给她的祝福语…"></textarea>
       </label>
       <div class="blessing-firework-fields">
         <label class="blessing-field">
-          <span>祝福者名字（选填）</span>
-          <input id="input-blessing-sender" class="blessing-input" type="text" maxlength="16" placeholder="例如 小雪" />
+          <span>烟花主角名字（选填）</span>
+          <input id="input-blessing-sender" class="blessing-input" type="text" maxlength="16" placeholder="默认：王玉婷" />
         </label>
         <label class="blessing-field">
           <span>烟花文字</span>
-          <input id="input-blessing-firework" class="blessing-input" type="text" maxlength="24" placeholder="圣诞快乐" />
+          <input id="input-blessing-firework" class="blessing-input" type="text" maxlength="24" placeholder="默认：岁岁常欢愉" />
         </label>
       </div>
       <div class="photo-modal-actions">
@@ -211,8 +214,176 @@
     </div>
   </div>
 
-  <div id="hint" class="hint">拖拽旋转 · 滚轮缩放 · 点击撒星光/照片 · G 抓照片 · Space 暂停 · X 星云</div>
-  <div class="brand-mark" aria-hidden="true">✧ Galaxy Christmas Tree ✧</div>
+  <div class="romantic-dock" role="group" aria-label="专属浪漫快捷操作">
+    <div id="magic-drawer" class="magic-drawer hidden" role="group" aria-label="星河游乐盒玩法">
+      <button id="btn-magic-wand" class="dock-pill magic-item" type="button" title="3D 仙女棒星光画笔 (D)" aria-pressed="false">
+        <span class="dock-icon" aria-hidden="true">🪄</span>
+        <span>仙女棒</span>
+      </button>
+      <button id="btn-magic-lantern" class="dock-pill magic-item" type="button" title="点亮并放飞 3D 许愿孔明灯">
+        <span class="dock-icon" aria-hidden="true">🏮</span>
+        <span>许愿灯</span>
+      </button>
+      <button id="btn-magic-gacha" class="dock-pill magic-item" type="button" title="开启树下 3D 星河盲盒礼盒">
+        <span class="dock-icon" aria-hidden="true">🎁</span>
+        <span>抽盲盒</span>
+      </button>
+      <button id="btn-magic-bag" class="dock-pill magic-item" type="button" title="查看王玉婷的专属恋爱特权卡包">
+        <span class="dock-icon" aria-hidden="true">👑</span>
+        <span>卡包</span>
+      </button>
+      <button id="btn-magic-piano" class="dock-pill magic-item" type="button" title="展开星空八音盒弹奏星光 (P)" aria-pressed="false">
+        <span class="dock-icon" aria-hidden="true">🎹</span>
+        <span>星琴</span>
+      </button>
+      <button id="btn-magic-click-style" class="dock-pill magic-item" type="button" title="切换点击画布的 3D 诗意特效（星蝶 / 樱瓣 / 星座）(C)">
+        <span id="click-style-icon" class="dock-icon" aria-hidden="true">🦋</span>
+        <span id="click-style-label">点触：星蝶</span>
+      </button>
+      <button id="btn-magic-gemini" class="dock-pill magic-item" type="button" title="点亮夜空中的双子座守护星图 (B)">
+        <span class="dock-icon" aria-hidden="true">♊</span>
+        <span>双子星</span>
+      </button>
+      <button id="btn-magic-tree-style" class="dock-pill magic-item" type="button" title="切换圣诞树立体造型（高定 / 公主裙摆 / 冰雪尖塔）(V)">
+        <span id="tree-style-icon" class="dock-icon" aria-hidden="true">👑</span>
+        <span id="tree-style-label">树形：高定</span>
+      </button>
+    </div>
+    <div class="dock-row">
+      <button id="btn-quick-meteor" class="dock-pill" type="button" title="召唤「王·玉·婷」流星雨 (S)">
+        <span class="dock-icon" aria-hidden="true">☄</span>
+        <span>流星雨</span>
+      </button>
+      <button id="btn-quick-heart" class="dock-pill" type="button" title="变身 3D 银河大爱心 (L)" aria-pressed="false">
+        <span class="dock-icon" aria-hidden="true">♥</span>
+        <span>心动</span>
+      </button>
+      <button id="btn-wish-book" class="dock-pill dock-wish" type="button" title="点击天际流星解锁专属悄悄话">
+        <span class="dock-icon" aria-hidden="true">✦</span>
+        <span>星愿 <strong id="wish-count">0/12</strong></span>
+      </button>
+      <button id="btn-magic-box" class="dock-pill dock-magic" type="button" title="展开更多好玩互动（仙女棒 / 许愿灯 / 盲盒 / 星琴）" aria-expanded="false">
+        <span class="dock-icon" aria-hidden="true">✨</span>
+        <span>魔法盒</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 仙女棒 3D 星光画笔悬浮控制条 -->
+  <div id="wand-bar" class="wand-bar hidden" role="toolbar" aria-label="3D 仙女棒画笔工具栏">
+    <span class="wand-bar-title">🪄 星光画笔中 · 拖拽作画</span>
+    <div id="wand-palette-group" class="wand-palette-group" role="group" aria-label="画笔颜色"></div>
+    <button id="btn-wand-undo" class="wand-btn" type="button" title="撤销上一笔">撤销</button>
+    <button id="btn-wand-clear" class="wand-btn" type="button" title="全部化作星尘消散">星尘清除</button>
+    <button id="btn-wand-exit" class="wand-btn active" type="button" title="退出画笔模式 (Esc)">完成</button>
+  </div>
+
+  <!-- 星空八音盒 8 键互动琴条 -->
+  <div id="starlight-piano" class="starlight-piano hidden" role="region" aria-label="星空八音盒琴键">
+    <div class="piano-header">
+      <span id="piano-guide-label" class="piano-guide-label">跟着亮灯弹奏星光</span>
+      <div class="piano-actions">
+        <button id="btn-piano-melody" class="piano-ctrl-btn" type="button">✨ 小星星</button>
+        <button id="btn-piano-guide" class="piano-ctrl-btn active" type="button">跟弹：开</button>
+        <button id="btn-piano-close" class="cam-close" type="button" aria-label="收起星空琴键">×</button>
+      </div>
+    </div>
+    <div id="piano-keys" class="piano-keys"></div>
+  </div>
+
+  <!-- 3D 许愿孔明灯弹窗 -->
+  <div id="lantern-modal" class="photo-modal hidden" role="dialog" aria-modal="true" aria-labelledby="lantern-modal-title">
+    <div class="photo-modal-card lantern-modal-card">
+      <div class="photo-modal-header">
+        <strong id="lantern-modal-title">🏮 点亮 3D 许愿孔明灯</strong>
+        <button id="btn-lantern-close" class="cam-close" aria-label="关闭许愿灯窗口">×</button>
+      </div>
+      <p class="photo-modal-tip">写下此刻的心愿，亲手点燃一盏孔明灯飞入这片星河（点击空中灯笼随时可重温）</p>
+      <label class="blessing-field">
+        <span>愿望内容</span>
+        <input id="input-lantern-wish" class="blessing-input" type="text" maxlength="60" placeholder="写下一句给王玉婷或你们的愿望…" />
+      </label>
+      <div id="lantern-quick-chips" class="lantern-quick-chips"></div>
+      <div class="lantern-launch-row">
+        <input id="input-lantern-author" class="blessing-input" type="text" maxlength="16" placeholder="署名（默认：王玉婷）" />
+        <button id="btn-lantern-launch" class="tool-btn active" type="button">点亮放飞 🏮</button>
+      </div>
+      <div class="lantern-sky-section">
+        <span class="lantern-section-title">此刻夜空中飘荡的星灯</span>
+        <div id="lantern-sky-list" class="lantern-sky-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 星河盲盒全息揭晓弹窗 -->
+  <div id="gacha-reveal-modal" class="photo-modal hidden" role="dialog" aria-modal="true" aria-labelledby="gacha-card-title">
+    <div class="gacha-reveal-wrap">
+      <div id="gacha-holo-card" class="gacha-holo-card" data-rarity="SR">
+        <div class="gacha-holo-shine" aria-hidden="true"></div>
+        <div class="gacha-card-top">
+          <span id="gacha-card-rarity" class="gacha-card-rarity">SR · 专属特权券</span>
+          <span id="gacha-card-new-tag" class="gacha-card-new-tag">✦ NEW</span>
+        </div>
+        <div id="gacha-card-icon" class="gacha-card-icon">🎁</div>
+        <strong id="gacha-card-title" class="gacha-card-title">专属盲盒特权券</strong>
+        <div id="gacha-card-subtitle" class="gacha-card-subtitle">STARLIGHT COUPON</div>
+        <p id="gacha-card-desc" class="gacha-card-desc"></p>
+        <div class="gacha-card-footer">Dedicated to 王玉婷 · 轻晃卡片看全息星光</div>
+      </div>
+      <div class="gacha-reveal-actions">
+        <button id="btn-gacha-again" class="tool-btn active" type="button">再开一个礼盒 🎁</button>
+        <button id="btn-gacha-open-bag" class="tool-btn" type="button">查看我的卡包 👑</button>
+        <button id="btn-gacha-reveal-close" class="tool-btn" type="button">收下这份心意</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 王玉婷专属特权卡包弹窗 -->
+  <div id="gacha-bag-modal" class="photo-modal hidden" role="dialog" aria-modal="true" aria-labelledby="gacha-bag-title">
+    <div class="photo-modal-card gacha-bag-card">
+      <div class="photo-modal-header">
+        <strong id="gacha-bag-title">王玉婷的专属特权卡包</strong>
+        <button id="btn-gacha-bag-close" class="cam-close" aria-label="关闭特权卡包">×</button>
+      </div>
+      <p class="photo-modal-tip">直接点击树底旋转的 3D 发光礼盒，或点下方按钮抽取新盲盒，抽到的特权券随时可亮出兑现 ♥</p>
+      <div id="gacha-bag-grid" class="gacha-bag-grid"></div>
+      <div class="photo-modal-actions">
+        <button id="btn-gacha-bag-draw" class="tool-btn active" type="button">去开一个 3D 礼盒 🎁</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="wish-toast" class="wish-toast hidden" role="status" aria-live="polite" title="点击收起">
+    <div id="wish-toast-tag" class="wish-toast-tag"></div>
+    <div id="wish-toast-text" class="wish-toast-text"></div>
+    <div id="wish-toast-meta" class="wish-toast-meta"></div>
+  </div>
+
+  <div id="wish-modal" class="photo-modal hidden" role="dialog" aria-modal="true" aria-labelledby="wish-modal-title">
+    <div class="photo-modal-card wish-modal-card">
+      <div class="photo-modal-header">
+        <strong id="wish-modal-title">王玉婷的星愿收藏册</strong>
+        <button id="btn-wish-close" class="cam-close" aria-label="关闭星愿收藏册">×</button>
+      </div>
+      <p class="photo-modal-tip">轻点夜空中飞过的「王 · 玉 · 婷」流星，就能抓住星光并解锁一条专属悄悄话 ✨</p>
+      <div id="wish-list" class="wish-list"></div>
+      <div class="photo-modal-actions">
+        <button id="btn-wish-shower" class="tool-btn active" type="button">再放一波流星雨 ☄</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="float-char-layer" class="float-char-layer" aria-hidden="true"></div>
+  <div id="charge-ring" class="charge-ring hidden" aria-hidden="true">
+    <svg width="64" height="64" viewBox="0 0 64 64">
+      <circle class="charge-ring-track" cx="32" cy="32" r="26" />
+      <circle id="charge-ring-arc" class="charge-ring-arc" cx="32" cy="32" r="26" />
+    </svg>
+    <span class="charge-ring-core">♥</span>
+  </div>
+
+  <div id="hint" class="hint">拖拽旋转 · 滚轮缩放 · 点击撒爱心星光 · 长按放礼花 · 点流星许愿 · L 心动 · S 流星雨</div>
+  <div class="brand-mark" aria-hidden="true">✧ Dedicated to 王玉婷 · ♊ Gemini Starlight ✧</div>
 
   <canvas id="blessing-finale" class="blessing-finale" role="img" hidden></canvas>
 

@@ -1,4 +1,7 @@
 import { THEMES, THEME_ORDER } from '../config/themes.js';
+import { TREE_STYLES } from '../scene/TreeParticles.js';
+import { DEFAULT_BLESSING, DEFAULT_GREETING, TARGET_NAME, DEFAULT_FIREWORK_TEXT } from '../config/yuting.js';
+import { WAND_PALETTES } from '../scene/StarlightWand.js';
 import { normalizeImageFile } from '../storage/PhotoStore.js';
 import { MAX_SHARE_PHOTOS, treeShareUrl } from '../storage/TreeShare.js';
 import { TreeShareDialog } from './TreeShareDialog.js';
@@ -12,25 +15,28 @@ import {
 
 const GREETING_STORAGE_KEY = 'galaxy_tree_greeting';
 const BLESSING_STORAGE_KEY = 'galaxy_tree_blessing';
-const DEFAULT_GREETING = 'Merry Christmas';
-
-const DEFAULT_BLESSING = {
-  to: 'TO: 亲爱的你',
-  lines: [
-    '圣诞快乐！',
-    '但愿这个冬天，爱与好运同在，',
-    '在无法预料的未来里，',
-    '我们平安就好。',
-    '祝眉目舒展，顺问冬安。',
-  ],
-};
 
 export class Controls {
-  constructor({ experience, handController, photoStore, sharedTree, sound = null, onOpeningPlaybackChange }) {
+  constructor({
+    experience,
+    handController,
+    photoStore,
+    sharedTree,
+    sound = null,
+    wishOverlay = null,
+    lanternModal = null,
+    gachaOverlay = null,
+    starlightPiano = null,
+    onOpeningPlaybackChange,
+  }) {
     this.experience = experience;
     this.handController = handController;
     this.photoStore = photoStore;
     this.sound = sound;
+    this.wishOverlay = wishOverlay;
+    this.lanternModal = lanternModal;
+    this.gachaOverlay = gachaOverlay;
+    this.starlightPiano = starlightPiano;
     this.shared = Boolean(sharedTree);
     this.openingPlaying = false;
     this.onOpeningPlaybackChange = onOpeningPlaybackChange;
@@ -39,6 +45,32 @@ export class Controls {
     this.btnRotate = document.getElementById('btn-rotate');
     this.btnReplay = document.getElementById('btn-replay');
     this.btnMode = document.getElementById('btn-mode');
+    this.btnHeart = document.getElementById('btn-heart');
+    this.btnTreeStyle = document.getElementById('btn-tree-style');
+    this.btnMeteor = document.getElementById('btn-meteor');
+    this.btnQuickHeart = document.getElementById('btn-quick-heart');
+    this.btnQuickMeteor = document.getElementById('btn-quick-meteor');
+    this.btnMagicBox = document.getElementById('btn-magic-box');
+    this.magicDrawer = document.getElementById('magic-drawer');
+    this.btnMagicWand = document.getElementById('btn-magic-wand');
+    this.btnMagicLantern = document.getElementById('btn-magic-lantern');
+    this.btnMagicGacha = document.getElementById('btn-magic-gacha');
+    this.btnMagicBag = document.getElementById('btn-magic-bag');
+    this.btnMagicPiano = document.getElementById('btn-magic-piano');
+    this.btnMagicClickStyle = document.getElementById('btn-magic-click-style');
+    this.btnMagicGemini = document.getElementById('btn-magic-gemini');
+    this.btnMagicTreeStyle = document.getElementById('btn-magic-tree-style');
+    this.treeStyleIconEl = document.getElementById('tree-style-icon');
+    this.treeStyleLabelEl = document.getElementById('tree-style-label');
+    this.clickStyleIconEl = document.getElementById('click-style-icon');
+    this.clickStyleLabelEl = document.getElementById('click-style-label');
+    this.wandBar = document.getElementById('wand-bar');
+    this.wandPaletteGroup = document.getElementById('wand-palette-group');
+    this.btnWandUndo = document.getElementById('btn-wand-undo');
+    this.btnWandClear = document.getElementById('btn-wand-clear');
+    this.btnWandExit = document.getElementById('btn-wand-exit');
+    this.magicOpen = false;
+    this.wandPaletteButtons = new Map();
     this.btnPhotoFireworks = document.getElementById('btn-photo-fireworks');
     this.modeLabel = document.getElementById('mode-label');
     this.themeGroup = document.getElementById('theme-group');
@@ -111,6 +143,7 @@ export class Controls {
 
     this._initGreeting();
     this._initThemeDots();
+    this._initWandPalettes();
     this._initHintText();
     this._bindEvents();
     this.applyThemeUI(this.experience.themeId);
@@ -118,6 +151,8 @@ export class Controls {
     this.syncModeUI();
     this.syncFullscreenUI();
     this.syncSoundUI();
+    this.syncClickStyleUI();
+    this.syncTreeStyleUI();
     this.sound?.setOnChange?.(() => this.syncSoundUI());
     if (sharedTree) {
       document.body.classList.add('shared-mode');
@@ -202,8 +237,15 @@ export class Controls {
   }
 
   _getBlessingChars(blessing = this.blessing) {
-    const text = [blessing?.to, ...(blessing?.lines || []), blessing?.sender, blessing?.fireworkText || '圣诞快乐']
-      .join('').replace(/\s+/g, '');
+    const text = [
+      TARGET_NAME,
+      blessing?.to,
+      ...(blessing?.lines || []),
+      blessing?.sender,
+      blessing?.fireworkText || DEFAULT_FIREWORK_TEXT,
+    ]
+      .join('')
+      .replace(/\s+/g, '');
     return Array.from(new Set(text));
   }
 
@@ -226,7 +268,9 @@ export class Controls {
           }
         }
         const allLoaded = faces.size > 0 && Array.from(faces).every((face) => face.status === 'loaded');
-        if (!allLoaded && this._fontPreloadPromise === promise) {
+        if (allLoaded) {
+          this.experience?.refreshTextTextures?.();
+        } else if (this._fontPreloadPromise === promise) {
           this._fontPreloadKey = '';
           this._fontPreloadPromise = null;
         }
@@ -420,6 +464,110 @@ export class Controls {
     }
   }
 
+  _initWandPalettes() {
+    if (!this.wandPaletteGroup) return;
+    this.wandPaletteGroup.innerHTML = '';
+    for (const pal of Object.values(WAND_PALETTES)) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `theme-dot wand-dot${pal.id === 'roseGold' ? ' active' : ''}`;
+      btn.style.background = pal.swatch;
+      btn.title = `仙女棒：${pal.name}`;
+      btn.setAttribute('aria-label', `切换${pal.name}画笔`);
+      btn.addEventListener('click', () => {
+        this.experience.setWandPalette?.(pal.id);
+      });
+      this.wandPaletteGroup.appendChild(btn);
+      this.wandPaletteButtons.set(pal.id, btn);
+    }
+  }
+
+  setMagicDrawerOpen(open) {
+    this.magicOpen = Boolean(open);
+    this.magicDrawer?.classList.toggle('hidden', !this.magicOpen);
+    this.btnMagicBox?.classList.toggle('active', this.magicOpen);
+    this.btnMagicBox?.setAttribute('aria-expanded', String(this.magicOpen));
+  }
+
+  syncWandUI({ enabled, paletteId, count = 0 }) {
+    this.wandBar?.classList.toggle('hidden', !enabled);
+    this.btnMagicWand?.classList.toggle('active', Boolean(enabled));
+    this.btnMagicWand?.setAttribute('aria-pressed', String(Boolean(enabled)));
+    for (const [id, btn] of this.wandPaletteButtons) {
+      btn.classList.toggle('active', id === paletteId);
+    }
+    if (this.btnWandUndo) this.btnWandUndo.disabled = count <= 0;
+    if (this.btnWandClear) this.btnWandClear.disabled = count <= 0;
+  }
+
+  toggleWandMode() {
+    const next = !this.experience.starlightWand?.enabled;
+    if (next && this.starlightPiano?.open) {
+      this.starlightPiano.setOpen(false);
+      this.syncPianoButtonUI();
+    }
+    this.experience.setWandMode?.(next);
+    if (next) {
+      this.setMagicDrawerOpen(false);
+      this._showToast('🪄 仙女棒已开启：直接在夜空中拖拽画出 3D 发光爱心或名字，松手后会立体旋转 ✨', 3800);
+    }
+  }
+
+  syncPianoButtonUI() {
+    const open = Boolean(this.starlightPiano?.open);
+    this.btnMagicPiano?.classList.toggle('active', open);
+    this.btnMagicPiano?.setAttribute('aria-pressed', String(open));
+  }
+
+  syncClickStyleUI() {
+    const meta = {
+      butterflies: { icon: '🦋', label: '点触：星蝶', tip: '🦋 点击特效已切换为「星光蝶舞」：轻点屏幕放飞 3D 发光蝴蝶 ✨' },
+      petals: { icon: '🌸', label: '点触：樱瓣', tip: '🌸 点击特效已切换为「樱雪星瓣」：轻点屏幕绽放漫天发光樱花瓣 ✨' },
+      constellation: { icon: '✨', label: '点触：星座', tip: '✨ 点击特效已切换为「指尖星座」：连点夜空编织你们的 3D 专属星座 ✨' },
+    }[this.experience.clickEffectStyle || 'butterflies'];
+    if (this.clickStyleIconEl) this.clickStyleIconEl.textContent = meta.icon;
+    if (this.clickStyleLabelEl) this.clickStyleLabelEl.textContent = meta.label;
+    return meta;
+  }
+
+  cycleClickEffectStyle() {
+    this.experience.cycleClickEffectStyle?.();
+    const meta = this.syncClickStyleUI();
+    this.sound?.playSfx('flip');
+    this._showToast(meta.tip, 3200);
+  }
+
+  syncTreeStyleUI() {
+    const style = TREE_STYLES[this.experience.treeStyle || 'couture'] || TREE_STYLES.couture;
+    if (this.treeStyleIconEl) this.treeStyleIconEl.textContent = style.icon;
+    if (this.treeStyleLabelEl) this.treeStyleLabelEl.textContent = `树形：${style.name}`;
+    if (this.btnTreeStyle) this.btnTreeStyle.textContent = `树形：${style.name}`;
+    return style;
+  }
+
+  cycleTreeStyle() {
+    if (this.experience.mode !== 'TREE') {
+      this.experience.setMode('TREE');
+      this.syncModeUI();
+    }
+    this.experience.cycleTreeStyle?.();
+    const style = this.syncTreeStyleUI();
+    this.sound?.playSfx('theme');
+    this._showToast(`${style.icon} 圣诞树已焕新为「${style.name}」造型 ✨`, 2800);
+  }
+
+  togglePiano() {
+    if (!this.starlightPiano) return;
+    const open = this.starlightPiano.toggle();
+    if (open) {
+      if (this.experience.starlightWand?.enabled) {
+        this.experience.setWandMode?.(false);
+      }
+      this.setMagicDrawerOpen(false);
+    }
+    this.syncPianoButtonUI();
+  }
+
   _initHintText() {
     this._hintTipTimer = 0;
     this._autoplayHintActive = false;
@@ -430,11 +578,11 @@ export class Controls {
       const compact = this.experience.mobile || this.viewportW <= 820;
       if (compact) {
         this.hintEl.textContent = this.shared
-          ? '单指旋转 · 双指缩放 · 点击撒星光/照片'
-          : '单指旋转 · 双指缩放 · 点击撒星光 · 点击文字改祝福';
+          ? '单指旋转 · 轻点撒爱心 · 长按放礼花 · 点流星许愿'
+          : '单指旋转 · 轻点撒爱心 · 长按放礼花 · 点流星抓悄悄话';
       } else {
         this.hintEl.textContent =
-          '拖拽旋转 · 滚轮缩放 · 点击撒星光/照片 · G 抓照片 · Space 暂停 · X 星云';
+          '拖拽旋转 · 点击撒爱心 · 长按蓄力放礼花 · 点流星抓悄悄话 · L 心动 · S 流星雨';
       }
     };
     this._updateHintText();
@@ -493,13 +641,36 @@ export class Controls {
   syncModeUI() {
     const isScatter = this.experience.mode === 'SCATTER';
     const isFocus = this.experience.mode === 'FOCUS';
-    const hideGreeting = isScatter || isFocus;
+    const isHeart = this.experience.mode === 'HEART';
+    const hideGreeting = isScatter || isFocus || isHeart;
     this._syncGreetingVisibility();
     if (hideGreeting && this.openingPlaying) {
       this.cancelIntroPoetry();
     }
     this.modeLabel.textContent = isScatter ? '聚合成树' : '星云散开';
-    this.btnMode.classList.toggle('active', hideGreeting);
+    this.btnMode.classList.toggle('active', isScatter || isFocus);
+    this.btnHeart?.classList.toggle('active', isHeart);
+    this.btnHeart?.setAttribute('aria-pressed', String(isHeart));
+    if (this.btnHeart) this.btnHeart.textContent = isHeart ? '变回星树' : '心动时刻';
+    this.btnQuickHeart?.classList.toggle('active', isHeart);
+    this.btnQuickHeart?.setAttribute('aria-pressed', String(isHeart));
+  }
+
+  toggleHeartMode() {
+    const nextMode = this.experience.mode === 'HEART' ? 'TREE' : 'HEART';
+    this.experience.setMode(nextMode);
+    this.syncModeUI();
+    this.sound?.playSfx(nextMode === 'HEART' ? 'heart' : 'gather');
+    if (nextMode === 'HEART') {
+      this._showToast(`♥ 整片星河化作跳动的爱心，只为${TARGET_NAME} ♥`, 3200);
+    }
+  }
+
+  triggerMeteorShower(waves = 2) {
+    if (this.experience.photoFireworks.playing) return;
+    this.experience.triggerMeteorShower(waves);
+    this.sound?.playSfx('meteor');
+    this._showToast(`☄ 双子座流星雨降临 · 满天星光写满「${TARGET_NAME}」，轻点星字许愿 ✨`, 3400);
   }
 
   _syncGreetingVisibility() {
@@ -511,7 +682,7 @@ export class Controls {
 
   updateStatus({ count, ms, mode, theme, fps }) {
     const modeText =
-      mode === 'SCATTER' ? '星云态' : mode === 'FOCUS' ? '照片聚焦' : '圣诞树';
+      mode === 'SCATTER' ? '星云态' : mode === 'FOCUS' ? '照片聚焦' : mode === 'HEART' ? '心动时刻' : '圣诞树';
     const fpsPart = fps ? ` · ${fps} FPS` : '';
     const timePart = ms !== undefined ? ` · ${ms} ms` : '';
     this.statusEl.textContent = `${count.toLocaleString()} 粒子 · ${theme} · ${modeText}${fpsPart}${timePart}`;
@@ -847,6 +1018,39 @@ export class Controls {
       this.syncModeUI();
       this.sound?.playSfx(nextMode === 'SCATTER' ? 'explode' : 'gather');
     });
+    this.btnHeart?.addEventListener('click', () => this.toggleHeartMode());
+    this.btnTreeStyle?.addEventListener('click', () => this.cycleTreeStyle());
+    this.btnQuickHeart?.addEventListener('click', () => this.toggleHeartMode());
+    this.btnMeteor?.addEventListener('click', () => this.triggerMeteorShower(3));
+    this.btnQuickMeteor?.addEventListener('click', () => this.triggerMeteorShower(3));
+    this.btnMagicBox?.addEventListener('click', () => this.setMagicDrawerOpen(!this.magicOpen));
+    this.btnMagicWand?.addEventListener('click', () => this.toggleWandMode());
+    this.btnMagicLantern?.addEventListener('click', () => {
+      this.setMagicDrawerOpen(false);
+      this.lanternModal?.open();
+    });
+    this.btnMagicGacha?.addEventListener('click', () => {
+      this.setMagicDrawerOpen(false);
+      this.experience.openRandomGiftBox?.();
+    });
+    this.btnMagicBag?.addEventListener('click', () => {
+      this.setMagicDrawerOpen(false);
+      this.gachaOverlay?.openBag();
+    });
+    this.btnMagicPiano?.addEventListener('click', () => this.togglePiano());
+    this.btnMagicClickStyle?.addEventListener('click', () => this.cycleClickEffectStyle());
+    this.btnMagicGemini?.addEventListener('click', () => {
+      this.setMagicDrawerOpen(false);
+      this.experience.igniteGemini?.(true);
+    });
+    this.btnMagicTreeStyle?.addEventListener('click', () => this.cycleTreeStyle());
+    this.btnWandUndo?.addEventListener('click', () => this.experience.undoWandStroke?.());
+    this.btnWandClear?.addEventListener('click', () => {
+      if (this.experience.clearWandStrokes?.()) {
+        this.sound?.playSfx('meteor');
+      }
+    });
+    this.btnWandExit?.addEventListener('click', () => this.experience.setWandMode?.(false));
     this.btnPhotoFireworks.addEventListener('click', () => {
       if (this.experience.photoFireworks.playing) {
         this.experience.photoFireworks.stop();
@@ -990,6 +1194,31 @@ export class Controls {
     document.addEventListener('keydown', (e) => {
       if (this.editingGreeting || document.getElementById('tree-share-dialog').open) return;
       if (e.key === 'Escape') {
+        if (this.gachaOverlay?.isOpen?.()) {
+          this.gachaOverlay.closeAll();
+          return;
+        }
+        if (this.lanternModal?.isOpen?.()) {
+          this.lanternModal.close();
+          return;
+        }
+        if (this.wishOverlay?.isModalOpen?.()) {
+          this.wishOverlay.closeModal();
+          return;
+        }
+        if (this.experience.starlightWand?.enabled) {
+          this.experience.setWandMode?.(false);
+          return;
+        }
+        if (this.starlightPiano?.open) {
+          this.starlightPiano.setOpen(false);
+          this.syncPianoButtonUI();
+          return;
+        }
+        if (this.magicOpen) {
+          this.setMagicDrawerOpen(false);
+          return;
+        }
         if (this.blessingModal && !this.blessingModal.classList.contains('hidden')) {
           this.closeBlessingModal();
           return;
@@ -1005,11 +1234,21 @@ export class Controls {
         if (this.experience.mode === 'FOCUS') {
           this.experience.exitFocus();
           this.syncModeUI();
+        } else if (this.experience.mode === 'HEART') {
+          this.experience.setMode('TREE');
+          this.syncModeUI();
+          this.sound?.playSfx('gather');
         }
         return;
       }
       const tag = document.activeElement?.tagName;
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) return;
+
+      // 星空八音盒展开时优先响应 A-K 琴键弹奏，避免触发其他页面快捷键
+      if (this.starlightPiano?.handleKey?.(e.key)) {
+        e.preventDefault();
+        return;
+      }
 
       const k = e.key.toLowerCase();
       if (e.code === 'Space') {
@@ -1050,6 +1289,20 @@ export class Controls {
         this.sound?.toggle();
       } else if (k === 'n') {
         this._switchTrack();
+      } else if (k === 'l') {
+        this.toggleHeartMode();
+      } else if (k === 's') {
+        this.triggerMeteorShower(3);
+      } else if (k === 'd') {
+        this.toggleWandMode();
+      } else if (k === 'p') {
+        this.togglePiano();
+      } else if (k === 'c') {
+        this.cycleClickEffectStyle();
+      } else if (k === 'b') {
+        this.experience.igniteGemini?.(true);
+      } else if (k === 'v') {
+        this.cycleTreeStyle();
       }
     });
   }

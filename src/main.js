@@ -2,8 +2,14 @@ import './style.css';
 import { Experience } from './scene/Experience.js';
 import { HandController } from './interaction/HandController.js';
 import { Controls } from './ui/Controls.js';
+import { WishNoteOverlay } from './ui/WishNoteOverlay.js';
+import { LanternModal } from './ui/LanternModal.js';
+import { GachaCardOverlay } from './ui/GachaCardOverlay.js';
+import { StarlightPiano } from './ui/StarlightPiano.js';
 import { setupMobileLandscape } from './ui/MobileLandscape.js';
 import { SoundEngine } from './audio/SoundEngine.js';
+import { CHRISTMAS_TRACKS, ROMANTIC_TRACK } from './config/tracks.js';
+import { GEMINI_STAR_NOTES } from './config/yuting.js';
 import { PhotoStore } from './storage/PhotoStore.js';
 import { readTreeShare, treeShareUrl } from './storage/TreeShare.js';
 
@@ -49,7 +55,10 @@ function showFatalError(msg) {
 }
 
 async function start() {
-  const sound = new SoundEngine({ deferStart: true });
+  const sound = new SoundEngine({
+    deferStart: true,
+    tracks: [ROMANTIC_TRACK, ...CHRISTMAS_TRACKS],
+  });
   const tryUnlockAudio = (e) => {
     if (e.target?.closest?.('#btn-sound, #btn-music-next')) return;
     sound.unlock({ fromGesture: true });
@@ -74,9 +83,65 @@ async function start() {
   }
   let controls = null;
   let landscape;
+  let meteorSoundCooldown = 0;
+  let geminiNoteIdx = 0;
   const syncPlayback = () => landscape?.setPlaying(
     !experience.introCompleted || Boolean(controls?.openingPlaying) || experience.photoFireworks.playing
   );
+
+  const wishOverlay = new WishNoteOverlay({
+    onTriggerShower: () => controls?.triggerMeteorShower(3),
+    onCelebrateComplete: () => {
+      experience?.triggerMeteorShower?.(4);
+      sound.playFireworkEvent('burst', { pan: 0, big: true });
+    },
+    onSound: (type) => sound.playSfx(type),
+  });
+
+  const gachaOverlay = new GachaCardOverlay({
+    onDrawRequest: () => experience?.openRandomGiftBox?.(),
+    onSound: (type) => sound.playSfx(type),
+    onSSRCelebrate: () => {
+      experience?.triggerMeteorShower?.(3);
+      sound.playFireworkEvent('burst', { pan: 0, big: true });
+    },
+  });
+
+  const lanternModal = new LanternModal({
+    onLaunch: (text, author) => {
+      const launched = experience?.launchLantern?.(text, author);
+      if (launched) {
+        sound.playSfx('lantern');
+        wishOverlay.showToast({
+          tag: '🏮 许愿孔明灯已点亮升空',
+          text: launched.text,
+          meta: `署名：${launched.author} · 点击空中灯笼随时可重温愿望`,
+          durationMs: 4200,
+        });
+      }
+      return launched;
+    },
+    getLanterns: () => experience?.skyLanterns?.getAllWishes?.() || [],
+  });
+
+  const starlightPiano = new StarlightPiano({
+    onNotePlay: ({ note, heightNorm }) => {
+      sound.unlock({ fromGesture: true });
+      sound.playPianoNote(note.freq);
+      experience?.triggerPianoVisual?.(heightNorm, note.color);
+    },
+    onMelodyComplete: (melody) => {
+      experience?.triggerMeteorShower?.(3);
+      sound.playSfx('wish');
+      sound.playFireworkEvent('burst', { pan: 0, big: true });
+      wishOverlay.showToast({
+        tag: `🎹 演奏完成 · ${melody.name}`,
+        text: melody.rewardText,
+        meta: '满天「王·玉·婷」流星雨已为你点亮 ✨',
+        durationMs: 5200,
+      });
+    },
+  });
 
   const photoStore = sharedTree ? null : new PhotoStore();
 
@@ -84,6 +149,70 @@ async function start() {
     onStatus: (info) => controls?.updateStatus(info),
     onError: (msg) => showFatalError(msg),
     onSpark: () => sound.playSpark((experience._ndc?.x || 0) * 0.65),
+    onCanvasSpark: ({ clientX, clientY, isHeart }) => wishOverlay.spawnFloatingChar(clientX, clientY, isHeart),
+    onMeteorLaunch: () => {
+      const now = performance.now();
+      if (now - meteorSoundCooldown > 1800) {
+        meteorSoundCooldown = now;
+        sound.playSfx('meteor');
+      }
+    },
+    onMeteorCaught: (caught) => {
+      wishOverlay.unlockFromMeteor(caught);
+    },
+    onHeartEgg: () => {
+      controls?.syncModeUI();
+      sound.playSfx('heart');
+      wishOverlay.showToast({
+        tag: '✦ 触发树顶星光彩蛋 ✦',
+        text: '你点亮了最亮的那颗星！整片银河为你聚成一颗跳动的心 ♥',
+        meta: '再次点击「心动」或按 Esc 可变回圣诞树',
+        durationMs: 4200,
+      });
+    },
+    onLanternTap: (lantern) => {
+      sound.playSfx('lantern');
+      wishOverlay.showToast({
+        tag: '🏮 夜空中的许愿灯',
+        text: lantern.text,
+        meta: `— ${lantern.author} · 打开魔法盒「许愿灯」可继续放飞`,
+        durationMs: 4800,
+      });
+    },
+    onGiftBoxOpen: () => {
+      gachaOverlay.revealDraw();
+    },
+    onWandNote: (heightNorm) => {
+      sound.playPentatonicNote(heightNorm);
+    },
+    onWandStateChange: (st) => {
+      controls?.syncWandUI(st);
+    },
+    onConstellationComplete: () => {
+      sound.playSfx('wish');
+      controls?._showToast?.('✨ 专属星座连成！高空双子座星宿为你共鸣闪耀 ♊', 3400);
+    },
+    onGeminiIgnite: () => {
+      sound.playSfx('gemini');
+      const note = GEMINI_STAR_NOTES[geminiNoteIdx++ % GEMINI_STAR_NOTES.length];
+      wishOverlay.showToast({
+        tag: '♊ 双子座守护星 · Castor & Pollux',
+        text: note,
+        meta: '直接点击夜空中的双子座星图或按 B 键可随时唤醒 ✨',
+        durationMs: 5200,
+      });
+    },
+    onOrnamentTap: () => {
+      sound.playSfx('ornament');
+    },
+    onChargeUpdate: (st) => wishOverlay.updateChargeRing(st),
+    onChargeRelease: ({ clientX, clientY, fullCharge, pan }) => {
+      wishOverlay.spawnFloatingChar(clientX, clientY, true);
+      sound.playFireworkEvent('burst', { pan, big: fullCharge });
+      if (fullCharge) {
+        controls?._showToast?.('♥ 蓄力满格！双层粉金大爱心礼花 & 流星雨为你绽放 ✨', 3200);
+      }
+    },
     onFireworkSound: (type, detail) => sound.playFireworkEvent(type, detail),
     onFirstFrame: () => {
       sound.markSceneReady();
@@ -151,6 +280,10 @@ async function start() {
     photoStore,
     sharedTree,
     sound,
+    wishOverlay,
+    lanternModal,
+    gachaOverlay,
+    starlightPiano,
     onOpeningPlaybackChange: syncPlayback,
   });
 

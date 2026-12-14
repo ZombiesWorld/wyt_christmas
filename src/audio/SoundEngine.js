@@ -25,6 +25,7 @@ function decodeAudioCompat(ctx, arrayBuffer) {
 export class SoundEngine {
   constructor(options = {}) {
     this.onChange = options.onChange || (() => {});
+    this.tracks = Array.isArray(options.tracks) && options.tracks.length ? options.tracks : CHRISTMAS_TRACKS;
     this.enabled = true;
     this.readyToPlay = !options.deferStart;
     this.currentTrackIdx = 0;
@@ -49,6 +50,7 @@ export class SoundEngine {
     this._duckRestoreTimer = 0;
     this._lastLiftMs = 0;
     this.lastSparkMs = 0;
+    this._lastWandNoteMs = 0;
     this.sparkIndex = 0;
     this._iosHtmlAudio = null;
   }
@@ -68,7 +70,7 @@ export class SoundEngine {
   }
 
   get currentTrack() {
-    return CHRISTMAS_TRACKS[this.currentTrackIdx] || CHRISTMAS_TRACKS[0];
+    return this.tracks[this.currentTrackIdx] || this.tracks[0];
   }
 
   setOnChange(cb) {
@@ -467,6 +469,53 @@ export class SoundEngine {
       [784, 1046.5, 1318.5, 1568].forEach((f, idx) => {
         this.playBellNote(f, 0.35, 0.11, idx * 0.055, this.sfxGain);
       });
+    } else if (type === 'meteor') {
+      // 流星划过：轻盈柔和的星铃高音滑落
+      [1760, 1567.98, 1318.51].forEach((f, idx) => {
+        this.playBellNote(f, 0.30, 0.055, idx * 0.065, this.sfxGain);
+      });
+    } else if (type === 'wish') {
+      // 抓到流星许愿：清脆灵动的风铃浪漫琶音
+      [1046.5, 1318.51, 1567.98, 1975.53, 2093.0].forEach((f, idx) => {
+        this.playBellNote(f, 0.44, 0.105, idx * 0.048, this.sfxGain);
+      });
+    } else if (type === 'heart') {
+      // 变身 3D 银河大爱心：温暖柔美的大七和弦
+      [523.25, 659.25, 783.99, 987.77, 1318.51].forEach((f, idx) => {
+        this.playBellNote(f, 0.56, 0.10, idx * 0.065, this.sfxGain);
+      });
+    } else if (type === 'lantern') {
+      // 放飞 3D 许愿孔明灯：温暖上扬的风铃三和弦
+      [587.33, 739.99, 880.0, 1174.66].forEach((f, idx) => {
+        this.playBellNote(f, 0.62, 0.095, idx * 0.085, this.sfxGain);
+      });
+    } else if (type === 'gachaOpen') {
+      // 礼盒开箱：轻快俏皮的星光揭晓音
+      [783.99, 987.77, 1174.66, 1567.98].forEach((f, idx) => {
+        this.playBellNote(f, 0.36, 0.11, idx * 0.05, this.sfxGain);
+      });
+    } else if (type === 'gachaSSR') {
+      // SSR 金卡爆发：璀璨华丽的星河大琶音
+      [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98, 2093.0].forEach((f, idx) => {
+        this.playBellNote(f, 0.68, 0.125, idx * 0.052, this.sfxGain);
+      });
+    } else if (type === 'gemini') {
+      // 双子座双星共鸣：北河二（高音清冽）与北河三（暖金和声）交错双声部琶音
+      const pairs = [
+        [659.25, 1318.51],
+        [783.99, 1567.98],
+        [987.77, 1975.53],
+        [1046.5, 2093.0],
+      ];
+      pairs.forEach(([low, high], idx) => {
+        this.playBellNote(low, 0.62, 0.095, idx * 0.075, this.sfxGain);
+        this.playBellNote(high, 0.52, 0.075, idx * 0.075 + 0.032, this.sfxGain);
+      });
+    } else if (type === 'ornament') {
+      // 拨动圣诞树 3D 水晶/宝石挂件：清脆灵动的叮咚双音
+      const chimeBase = 1318.51 + (this.sparkIndex++ % 4) * 185;
+      this.playBellNote(chimeBase, 0.34, 0.095, 0, this.sfxGain);
+      this.playBellNote(chimeBase * 1.5, 0.28, 0.062, 0.045, this.sfxGain);
     } else if (type === 'firework') {
       const now = ctx.currentTime;
       const osc = ctx.createOscillator();
@@ -502,6 +551,26 @@ export class SoundEngine {
     this.lastSparkMs = nowMs;
     const scale = [1046.5, 1174.66, 1318.51, 1567.98, 1760.0];
     this.playBellNote(scale[this.sparkIndex++ % scale.length], 0.28, 0.08, 0, this.sfxGain);
+  }
+
+  /** 星空八音盒弹奏单音（晶莹钟琴 + 轻柔八度微光泛音） */
+  playPianoNote(freq) {
+    if (!freq || !this.enabled || this.suspendedByPage) return;
+    const ctx = this.ensureAudio();
+    if (!ctx || ctx.state !== 'running' || !this.sfxGain) return;
+    this.playBellNote(freq, 0.82, 0.16, 0, this.sfxGain);
+    this.playBellNote(freq * 2, 0.36, 0.038, 0.015, this.sfxGain);
+  }
+
+  /** 仙女棒画笔滑过夜空时的空灵五声音阶风铃（自动限流防密集） */
+  playPentatonicNote(heightNorm = 0.5) {
+    if (!this.enabled || this.suspendedByPage || !this.ctx || this.ctx.state !== 'running' || !this.sfxGain) return;
+    const nowMs = globalThis.performance?.now?.() ?? Date.now();
+    if (nowMs - this._lastWandNoteMs < 95) return;
+    this._lastWandNoteMs = nowMs;
+    const pentatonic = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51, 1567.98];
+    const idx = clamp(Math.floor(clamp(heightNorm, 0, 0.999) * pentatonic.length), 0, pentatonic.length - 1);
+    this.playBellNote(pentatonic[idx], 0.34, 0.068, 0, this.sfxGain);
   }
 
   markSceneReady() {
@@ -545,7 +614,7 @@ export class SoundEngine {
   }
 
   async nextTrack() {
-    this.currentTrackIdx = (this.currentTrackIdx + 1) % CHRISTMAS_TRACKS.length;
+    this.currentTrackIdx = (this.currentTrackIdx + 1) % this.tracks.length;
     this.noteStep = 0;
     this.enabled = true;
     this.readyToPlay = true;

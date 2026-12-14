@@ -78,8 +78,9 @@ void main() {
 `;
 
 export class RibbonMesh {
-  constructor(initialTheme) {
-    this.geometry = this._buildGeometry();
+  constructor(initialTheme, styleId = 'couture') {
+    this.styleId = styleId;
+    this.geometry = this._buildGeometry(styleId);
     this.uniforms = {
       u_time: { value: 0 },
       u_scatter: { value: 0 },
@@ -103,7 +104,15 @@ export class RibbonMesh {
     this.mesh.frustumCulled = false;
   }
 
-  _buildGeometry() {
+  rebuild(styleId = 'couture') {
+    this.styleId = styleId;
+    const nextGeo = this._buildGeometry(styleId);
+    this.geometry.dispose();
+    this.geometry = nextGeo;
+    this.mesh.geometry = nextGeo;
+  }
+
+  _buildGeometry(styleId = 'couture') {
     const samples = 900;
     const positions = [];
     const edges = [];
@@ -115,8 +124,8 @@ export class RibbonMesh {
       const shift = track * Math.PI;
       for (let i = 0; i < samples; i++) {
         const t = i / (samples - 1);
-        const [r0, a0, y0] = helixPoint(t, shift);
-        const w = ribbonWidth(t) * (track === 0 ? 1.05 : 0.72);
+        const [r0, a0, y0] = helixPoint(t, shift, styleId);
+        const w = ribbonWidth(t, styleId) * (track === 0 ? 1.12 : 0.78);
         const cosA = Math.cos(a0);
         const sinA = Math.sin(a0);
 

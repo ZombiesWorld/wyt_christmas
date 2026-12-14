@@ -1,9 +1,22 @@
 import * as THREE from 'three';
 import { THEMES, QUALITY_PRESETS } from '../config/themes.js';
-import { TreeParticles } from './TreeParticles.js';
+import { TreeParticles, TREE_STYLES, TREE_STYLE_ORDER } from './TreeParticles.js';
 import { RibbonMesh } from './RibbonMesh.js';
+import { TreeOrnaments } from './TreeOrnaments.js';
+import { TreeCrownStar } from './TreeCrownStar.js';
+import { TreeOrbitHalo } from './TreeOrbitHalo.js';
 import { SparkBurst } from './SparkBurst.js';
 import { ShootingStar } from './ShootingStar.js';
+import { NameMeteorShower } from './NameMeteorShower.js';
+import { HeartCenterBadge } from './HeartCenterBadge.js';
+import { SkyLanterns } from './SkyLanterns.js';
+import { StarlightWand } from './StarlightWand.js';
+import { GiftBoxOrnaments } from './GiftBoxOrnaments.js';
+import { ClickRippleRings } from './ClickRippleRings.js';
+import { StarlightButterflies } from './StarlightButterflies.js';
+import { SakuraStarPetals } from './SakuraStarPetals.js';
+import { ConstellationWeaver } from './ConstellationWeaver.js';
+import { GeminiConstellation } from './GeminiConstellation.js';
 import { PhotoWall } from './PhotoWall.js';
 import { PhotoFireworks } from './PhotoFireworks.js';
 import { canvasPoint, isLandscapeRotated } from '../ui/MobileLandscape.js';
@@ -83,6 +96,19 @@ export class Experience {
     this.onStatus = options.onStatus || (() => {});
     this.onError = options.onError || (() => {});
     this.onSpark = options.onSpark || (() => {});
+    this.onCanvasSpark = options.onCanvasSpark || (() => {});
+    this.onMeteorLaunch = options.onMeteorLaunch || (() => {});
+    this.onMeteorCaught = options.onMeteorCaught || (() => {});
+    this.onHeartEgg = options.onHeartEgg || (() => {});
+    this.onChargeUpdate = options.onChargeUpdate || (() => {});
+    this.onChargeRelease = options.onChargeRelease || (() => {});
+    this.onLanternTap = options.onLanternTap || (() => {});
+    this.onGiftBoxOpen = options.onGiftBoxOpen || (() => {});
+    this.onWandNote = options.onWandNote || (() => {});
+    this.onWandStateChange = options.onWandStateChange || (() => {});
+    this.onConstellationComplete = options.onConstellationComplete || (() => {});
+    this.onGeminiIgnite = options.onGeminiIgnite || (() => {});
+    this.onOrnamentTap = options.onOrnamentTap || (() => {});
     this.onCanvasTap = options.onCanvasTap || (() => {});
     this.onIntroStart = options.onIntroStart || (() => {});
     this.onFirstFrame = options.onFirstFrame || (() => {});
@@ -100,7 +126,8 @@ export class Experience {
       Math.min(window.innerWidth, window.innerHeight) < 650;
 
     this.quality = 'medium';
-    this.themeId = 'classicEmerald';
+    this.treeStyle = 'couture';
+    this.themeId = 'pinkGold';
     this.targetTheme = THEMES[this.themeId];
 
     this.lerpState = {
@@ -123,9 +150,25 @@ export class Experience {
     this._handAim = new THREE.Vector2();
     this._reticleVisible = false;
     this.scatterFactor = 0;
+    this.heartFactor = 0;
     this.countdownElapsed = null;
     this.fireworkCountdown = false;
     this.autoRotate = true;
+    this.clickEffectStyle = 'butterflies';
+    this._sparkToggle = 0;
+    this._lastTapMeta = null;
+    this._chargeState = {
+      active: false,
+      clientX: 0,
+      clientY: 0,
+      startedAt: 0,
+      progress: 0,
+      emitAccum: 0,
+    };
+    this._pointerWorld = new THREE.Vector3(0, 4.8, 0);
+    this._pointerForce = 0;
+    this._pointerLastMoveAt = 0;
+    this._wandPointerId = null;
 
     this.introDuration = 3.6;
     this.introElapsed = 0;
@@ -212,9 +255,52 @@ export class Experience {
     this.camera = new THREE.PerspectiveCamera(47, 1, 0.1, 180);
 
     this.treeParticles = new TreeParticles(this.targetTheme);
-    this.ribbonMesh = new RibbonMesh(this.targetTheme);
+    this.ribbonMesh = new RibbonMesh(this.targetTheme, this.treeStyle);
+    this.treeOrnaments = new TreeOrnaments(this.treeStyle);
+    this.treeCrownStar = new TreeCrownStar();
+    this.treeOrbitHalo = new TreeOrbitHalo();
     this.sparkBurst = new SparkBurst();
     this.shootingStars = [1.5, 4, 6.5].map((delay) => new ShootingStar(delay));
+    this.nameMeteorShower = new NameMeteorShower({
+      onLaunch: (ch) => this.onMeteorLaunch(ch),
+    });
+    this.heartCenterBadge = new HeartCenterBadge();
+    this.skyLanterns = new SkyLanterns();
+    this.starlightWand = new StarlightWand();
+    this.giftBoxes = new GiftBoxOrnaments({
+      onOpenBurst: (worldPos, boxIndex) => {
+        this.sparkBurst.triggerHeart(worldPos, this.camera, this.targetTheme.sparkColors, 1.18, true);
+        this.treeParticles.triggerPulse(worldPos);
+        this.onGiftBoxOpen({ worldPos, boxIndex });
+      },
+    });
+    this.clickRipples = new ClickRippleRings();
+    this.butterflies = new StarlightButterflies({
+      onWingDust: (pos) => {
+        this.sparkBurst.triggerGentleMist(pos, this.targetTheme.sparkColors, 2);
+      },
+    });
+    this.sakuraPetals = new SakuraStarPetals();
+    this.constellation = new ConstellationWeaver({
+      onConstellationComplete: (pos) => {
+        this.clickRipples.trigger(pos, 4.4, this.lerpState.starBody, this.lerpState.ribbonColor);
+        this.sparkBurst.triggerGentleMist(pos, this.targetTheme.sparkColors, 36);
+        this.gemini.pulseResonance();
+        this.onConstellationComplete(pos);
+      },
+    });
+    this.gemini = new GeminiConstellation({
+      onIgnite: (payload) => {
+        const castorCol = new THREE.Vector3(1.8, 2.7, 3.6);
+        const polluxCol = new THREE.Vector3(3.4, 2.2, 1.5);
+        this.clickRipples.trigger(payload.castorPos, 3.8, castorCol, polluxCol);
+        this.clickRipples.trigger(payload.polluxPos, 3.8, polluxCol, castorCol);
+        this.butterflies.spawn(payload.castorPos, 2);
+        this.butterflies.spawn(payload.polluxPos, 2);
+        this.nameMeteorShower.launchWave(this.camera);
+        this.onGeminiIgnite(payload);
+      },
+    });
     this.photoWall = new PhotoWall(this.renderer);
     this.photoFireworks = new PhotoFireworks((playing, failed, completion) => {
       if (completion) {
@@ -229,8 +315,21 @@ export class Experience {
 
     this.scene.add(this.treeParticles.group);
     this.scene.add(this.ribbonMesh.mesh);
+    this.scene.add(this.treeOrnaments.group);
+    this.scene.add(this.treeCrownStar.group);
+    this.scene.add(this.treeOrbitHalo.mesh);
     this.scene.add(this.sparkBurst.points);
     this.scene.add(...this.shootingStars.map((star) => star.mesh));
+    this.scene.add(this.nameMeteorShower.group);
+    this.scene.add(this.heartCenterBadge.group);
+    this.scene.add(this.skyLanterns.group);
+    this.scene.add(this.starlightWand.group);
+    this.scene.add(this.giftBoxes.group);
+    this.scene.add(this.clickRipples.group);
+    this.scene.add(this.butterflies.group);
+    this.scene.add(this.sakuraPetals.group);
+    this.scene.add(this.constellation.group);
+    this.scene.add(this.gemini.group);
     this.photoScene.add(this.treeParticles.starDepthPoints);
     this.photoScene.add(this.photoWall.group);
   }
@@ -332,7 +431,7 @@ export class Experience {
     this.quality = preset.id;
     const scale = this.mobile ? preset.scaleMobile : preset.scaleDesktop;
     const t0 = performance.now();
-    const count = this.treeParticles.rebuild(scale, preset.sizeBoost);
+    const count = this.treeParticles.rebuild(scale, preset.sizeBoost, this.treeStyle);
     const ms = Math.round(performance.now() - t0);
     this._resize();
     this.onStatus({
@@ -342,6 +441,33 @@ export class Experience {
       theme: this.targetTheme.name,
       fps: this.currentFps,
     });
+  }
+
+  setTreeStyle(styleId) {
+    if (!TREE_STYLES[styleId] || styleId === this.treeStyle) return this.treeStyle;
+    this.treeStyle = styleId;
+    const preset = QUALITY_PRESETS[this.quality] || QUALITY_PRESETS.medium;
+    const scale = this.mobile ? preset.scaleMobile : preset.scaleDesktop;
+    const t0 = performance.now();
+    const count = this.treeParticles.rebuild(scale, preset.sizeBoost, this.treeStyle);
+    const ms = Math.round(performance.now() - t0);
+    this.ribbonMesh.rebuild(this.treeStyle);
+    this.treeOrnaments.rebuild(this.treeStyle);
+    this.treeParticles.triggerPulse(new THREE.Vector3(0, 4.8, 0));
+    this.onStatus({
+      count,
+      ms,
+      mode: this.mode,
+      theme: this.targetTheme.name,
+      fps: this.currentFps,
+    });
+    return this.treeStyle;
+  }
+
+  cycleTreeStyle() {
+    const idx = TREE_STYLE_ORDER.indexOf(this.treeStyle);
+    const next = TREE_STYLE_ORDER[(idx + 1) % TREE_STYLE_ORDER.length];
+    return this.setTreeStyle(next);
   }
 
   setTheme(themeId) {
@@ -355,12 +481,13 @@ export class Experience {
   setMode(mode) {
     this.photoFireworks.stop();
     this.cancelCountdown();
+    this._cancelCharge();
     if (mode !== 'FOCUS') {
       this.focusedPhotoId = null;
       this.hoveredPhotoId = null;
       this.photoFocusFromPinch = false;
       this.photoReleaseAt = Infinity;
-      this.mode = mode === 'SCATTER' ? 'SCATTER' : 'TREE';
+      this.mode = mode === 'SCATTER' ? 'SCATTER' : mode === 'HEART' ? 'HEART' : 'TREE';
       this.modeBeforeFocus = this.mode;
     } else {
       this.mode = 'FOCUS';
@@ -371,6 +498,126 @@ export class Experience {
     }
     this.onFocusChange(this.focusedPhotoId);
     this._emitStatus();
+  }
+
+  triggerMeteorShower(waves = 2) {
+    this.gemini?.pulseResonance?.();
+    return this.nameMeteorShower.triggerShower(this.camera, waves);
+  }
+
+  refreshTextTextures() {
+    this.nameMeteorShower.refreshFonts();
+    this.heartCenterBadge.refreshFonts();
+    this.skyLanterns.refreshFonts();
+    this.gemini.refreshFonts();
+    this.treeOrbitHalo.refreshFonts();
+  }
+
+  igniteGemini(focusCamera = true) {
+    if (this.photoFireworks.playing) return null;
+    if (focusCamera) {
+      this.targetYaw = -Math.PI / 2;
+      this.targetPitch = 0.24;
+    }
+    return this.gemini.ignite();
+  }
+
+  launchLantern(text, author) {
+    const launched = this.skyLanterns.launch(text, this.camera, author);
+    if (!launched) return null;
+    this.sparkBurst.trigger(launched.worldPos, this.targetTheme.sparkColors);
+    this.treeParticles.triggerPulse(launched.worldPos);
+    return launched;
+  }
+
+  openRandomGiftBox() {
+    if (this.mode === 'TREE' && this.introProgress >= 0.72 && !this.photoFireworks.playing) {
+      const opened = this.giftBoxes.openBox(-1);
+      if (opened) return true;
+    }
+    // 非树形态下也能随时抽取盲盒，直接在屏幕中央绽放爱心礼花
+    const center = new THREE.Vector3(0, 5.1, 0);
+    this.sparkBurst.triggerHeart(center, this.camera, this.targetTheme.sparkColors, 1.15, true);
+    this.treeParticles.triggerPulse(center);
+    this.onGiftBoxOpen({ worldPos: center, boxIndex: -1 });
+    return true;
+  }
+
+  setWandMode(active) {
+    const next = Boolean(active);
+    this._cancelCharge();
+    this._wandPointerId = null;
+    this.starlightWand.setEnabled(next);
+    this.canvas.classList.toggle('wand-drawing-mode', next);
+    this.onWandStateChange({
+      enabled: this.starlightWand.enabled,
+      paletteId: this.starlightWand.paletteId,
+      count: this.starlightWand.strokeCount,
+    });
+  }
+
+  setWandPalette(paletteId) {
+    this.starlightWand.setPalette(paletteId);
+    this.onWandStateChange({
+      enabled: this.starlightWand.enabled,
+      paletteId: this.starlightWand.paletteId,
+      count: this.starlightWand.strokeCount,
+    });
+  }
+
+  undoWandStroke() {
+    const ok = this.starlightWand.undo();
+    this.onWandStateChange({
+      enabled: this.starlightWand.enabled,
+      paletteId: this.starlightWand.paletteId,
+      count: this.starlightWand.strokeCount,
+    });
+    return ok;
+  }
+
+  clearWandStrokes() {
+    const ok = this.starlightWand.clearAll();
+    this.onWandStateChange({
+      enabled: this.starlightWand.enabled,
+      paletteId: this.starlightWand.paletteId,
+      count: this.starlightWand.strokeCount,
+    });
+    return ok;
+  }
+
+  setClickEffectStyle(style) {
+    if (['butterflies', 'petals', 'constellation'].includes(style)) {
+      this.clickEffectStyle = style;
+    }
+    return this.clickEffectStyle;
+  }
+
+  cycleClickEffectStyle() {
+    const order = ['butterflies', 'petals', 'constellation'];
+    const idx = order.indexOf(this.clickEffectStyle);
+    this.clickEffectStyle = order[(idx + 1) % order.length];
+    return this.clickEffectStyle;
+  }
+
+  triggerPianoVisual(heightNorm, hexColor) {
+    this.treeParticles.triggerNoteWave(heightNorm, hexColor);
+    const y = 1.4 + clamp(heightNorm, 0, 1) * 7.6;
+    const ang = this.elapsed * 1.4 + heightNorm * Math.PI * 2;
+    const rad = Math.max(0.6, (1 - heightNorm) * 3.1 + 0.55);
+    const pt = new THREE.Vector3(Math.cos(ang) * rad, y, Math.sin(ang) * rad);
+    const c = new THREE.Color(hexColor);
+    this.sparkBurst.trigger(pt, [
+      [c.r * 3.8 + 0.5, c.g * 3.8 + 0.5, c.b * 3.8 + 0.5],
+      [4.2, 3.8, 3.3],
+    ]);
+  }
+
+  _cancelCharge() {
+    if (this._chargeState?.active) {
+      this._chargeState.active = false;
+      this._chargeState.progress = 0;
+      this.onChargeUpdate?.({ active: false, x: 0, y: 0, progress: 0 });
+    }
   }
 
   startCountdown() {
@@ -411,9 +658,32 @@ export class Experience {
     if (countdown >= 0 && this.countdownReducedMotion) {
       countdown = Math.min(3, Math.floor(countdown) + 0.75);
     }
-    const ornamentScatter = Math.max(this.scatterFactor, clamp(countdown / 0.65, 0, 1) * (1 - restore));
-    this.treeParticles.update(dt, this.elapsed, pixelScale, this.scatterFactor, this.introProgress, countdown, restore);
+    const ornamentScatter = Math.max(
+      this.scatterFactor,
+      this.heartFactor,
+      clamp(countdown / 0.65, 0, 1) * (1 - restore)
+    );
+    this.treeParticles.update(
+      dt,
+      this.elapsed,
+      pixelScale,
+      this.scatterFactor,
+      this.introProgress,
+      countdown,
+      restore,
+      this.heartFactor
+    );
     this.ribbonMesh.update(this.elapsed, ornamentScatter, this.lerpState.ribbonColor, this.introProgress);
+    this.treeOrnaments.update(dt, this.elapsed, pixelScale, this.introProgress, ornamentScatter);
+    this.treeCrownStar.update(
+      this.elapsed,
+      this.introProgress,
+      ornamentScatter,
+      this.lerpState.starBody,
+      this.lerpState.ribbonColor
+    );
+    this.treeOrbitHalo.update(this.elapsed, this.introProgress, ornamentScatter, this.lerpState.ribbonColor);
+    this.heartCenterBadge.update(this.elapsed, this.heartFactor);
   }
 
   resolvePhotoAtNDC(ndcX, ndcY, padding = 0) {
@@ -509,6 +779,7 @@ export class Experience {
     this.introStarBurstDone = false;
     this.introUiRevealed = false;
     this.introCompleted = false;
+    this.nameMeteorShower?.resetIntroState?.();
     const baseDist = this._defaultDistance();
     this.yaw = -Math.PI * 0.85;
     this.pitch = 0.20;
@@ -519,18 +790,7 @@ export class Experience {
     this.onIntroStart();
   }
 
-  triggerSparkAtClient(clientX, clientY) {
-    this._setPointerNDC(clientX, clientY);
-    this.triggerSparkAtNDC(this._ndc.x, this._ndc.y);
-  }
-
-  _setPointerNDC(clientX, clientY) {
-    const [x, y] = canvasPoint(this.canvas, clientX, clientY);
-    this._ndc.x = x / Math.max(1, this.canvas.clientWidth) * 2 - 1;
-    this._ndc.y = 1 - y / Math.max(1, this.canvas.clientHeight) * 2;
-  }
-
-  triggerSparkAtNDC(ndcX, ndcY) {
+  _resolveWorldPointAtNDC(ndcX, ndcY) {
     this._ndc.set(clamp(ndcX, -0.95, 0.95), clamp(ndcY, -0.95, 0.95));
     this._raycaster.setFromCamera(this._ndc, this.camera);
 
@@ -546,10 +806,38 @@ export class Experience {
     } else {
       this._hitPoint.copy(this._tmpVec);
     }
+    return this._hitPoint;
+  }
 
-    this.sparkBurst.trigger(this._hitPoint, this.targetTheme.sparkColors);
-    this.treeParticles.triggerPulse(this._hitPoint);
-    this.onSpark(this._hitPoint);
+  triggerSparkAtClient(clientX, clientY) {
+    this._setPointerNDC(clientX, clientY);
+    this.triggerSparkAtNDC(this._ndc.x, this._ndc.y);
+    this.onCanvasSpark({ clientX, clientY, isHeart: this._sparkToggle++ % 2 === 0 });
+  }
+
+  _setPointerNDC(clientX, clientY) {
+    const [x, y] = canvasPoint(this.canvas, clientX, clientY);
+    this._ndc.x = x / Math.max(1, this.canvas.clientWidth) * 2 - 1;
+    this._ndc.y = 1 - y / Math.max(1, this.canvas.clientHeight) * 2;
+  }
+
+  triggerSparkAtNDC(ndcX, ndcY) {
+    const pt = this._resolveWorldPointAtNDC(ndcX, ndcY);
+    // 1. 精致 3D 双环星纹光印
+    this.clickRipples.trigger(pt, 3.05, this.lerpState.ribbonColor, this.lerpState.starBody);
+    // 2. 细腻克制的星屑微闪
+    this.sparkBurst.triggerGentleMist(pt, this.targetTheme.sparkColors, 22);
+    // 3. 特色 3D 诗意主动画（星光蝶舞 / 樱雪星瓣 / 指尖星座）
+    if (this.clickEffectStyle === 'petals') {
+      this.sakuraPetals.spawn(pt, 14, this.lerpState.palette[1], this.lerpState.palette[2]);
+    } else if (this.clickEffectStyle === 'constellation') {
+      this.constellation.addStar(pt, this.lerpState.ribbonColor);
+    } else {
+      this.butterflies.spawn(pt, 3, this.lerpState.palette[1], this.lerpState.palette[0]);
+    }
+    // 4. 树体零形变温柔星光余晖
+    this.treeParticles.triggerPulse(pt);
+    this.onSpark(pt);
   }
 
   applyHandInput(hand, dt) {
@@ -669,7 +957,18 @@ export class Experience {
     const prevPitch = this.pitch;
     const prevDist = this.distance;
     const prevScatter = this.scatterFactor;
+    const prevHeart = this.heartFactor;
     const prevIntro = this.introProgress;
+    const prevMeteorVis = this.nameMeteorShower.group.visible;
+    const prevBadgeVis = this.heartCenterBadge.group.visible;
+    const prevLanternVis = this.skyLanterns.group.visible;
+    const prevWandVis = this.starlightWand.group.visible;
+    const prevGiftVis = this.giftBoxes.group.visible;
+    const prevRippleVis = this.clickRipples.group.visible;
+    const prevButterflyVis = this.butterflies.group.visible;
+    const prevPetalVis = this.sakuraPetals.group.visible;
+    const prevConstelVis = this.constellation.group.visible;
+    const prevGeminiVis = this.gemini.group.visible;
     const prevPhotoVisible = this.photoWall.visible;
     const prevAnyOpacity = this.photoWall.anyOpacityVisible;
     const prevGroupVisible = this.photoWall.group.visible;
@@ -680,9 +979,20 @@ export class Experience {
       this.pitch = 0.22;
       this.distance = 25.5;
       this.scatterFactor = 0;
+      this.heartFactor = 0;
       this.introProgress = 1;
+      this.nameMeteorShower.group.visible = false;
+      this.heartCenterBadge.group.visible = false;
+      this.skyLanterns.group.visible = false;
+      this.starlightWand.group.visible = false;
+      this.giftBoxes.group.visible = false;
+      this.clickRipples.group.visible = false;
+      this.butterflies.group.visible = false;
+      this.sakuraPetals.group.visible = false;
+      this.constellation.group.visible = false;
+      this.gemini.group.visible = false;
       this.photoWall.setVisible(false);
-      this.treeParticles.update(0, this.elapsed, pixelScale, 0, 1);
+      this.treeParticles.update(0, this.elapsed, pixelScale, 0, 1, -1, 0, 0);
       this.ribbonMesh.update(this.elapsed, 0, this.lerpState.ribbonColor, 1);
       this._updateCamera(false);
       this._renderFrame(false);
@@ -700,7 +1010,18 @@ export class Experience {
       this.pitch = prevPitch;
       this.distance = prevDist;
       this.scatterFactor = prevScatter;
+      this.heartFactor = prevHeart;
       this.introProgress = prevIntro;
+      this.nameMeteorShower.group.visible = prevMeteorVis;
+      this.heartCenterBadge.group.visible = prevBadgeVis;
+      this.skyLanterns.group.visible = prevLanternVis;
+      this.starlightWand.group.visible = prevWandVis;
+      this.giftBoxes.group.visible = prevGiftVis;
+      this.clickRipples.group.visible = prevRippleVis;
+      this.butterflies.group.visible = prevButterflyVis;
+      this.sakuraPetals.group.visible = prevPetalVis;
+      this.constellation.group.visible = prevConstelVis;
+      this.gemini.group.visible = prevGeminiVis;
       this.photoWall.visible = prevPhotoVisible;
       this.photoWall.anyOpacityVisible = prevAnyOpacity;
       this.photoWall.group.visible = prevGroupVisible;
@@ -854,6 +1175,11 @@ export class Experience {
     const hideTree = drawPhotoFireworks && this.photoFireworks.hasPhotos && !this.fireworkCountdown;
     this.treeParticles.setTreeVisible(!hideTree);
     this.ribbonMesh.mesh.visible = !hideTree;
+    if (hideTree) {
+      if (this.treeOrnaments) this.treeOrnaments.group.visible = false;
+      if (this.treeCrownStar) this.treeCrownStar.group.visible = false;
+      if (this.treeOrbitHalo) this.treeOrbitHalo.mesh.visible = false;
+    }
 
     // 1. 场景主渲染 -> mainTarget
     this.renderer.setRenderTarget(this.mainTarget);
@@ -920,11 +1246,31 @@ export class Experience {
       try {
         this.canvas.setPointerCapture(e.pointerId);
       } catch (_) {}
+
+      // 仙女棒画笔模式：单指或鼠标左键直接在 3D 夜空挥洒星光（双指仍可缩放，右键仍可旋转）
+      const canDraw = this.starlightWand.enabled &&
+        this.dragging.size === 0 &&
+        (e.pointerType !== 'mouse' || e.button === 0);
+      if (canDraw) {
+        this._wandPointerId = e.pointerId;
+        this._setPointerNDC(e.clientX, e.clientY);
+        const pt = this._resolveWorldPointAtNDC(this._ndc.x, this._ndc.y);
+        this.starlightWand.beginStroke(pt, this.camera);
+        this.onWandNote(clamp((this._ndc.y + 1) * 0.5, 0, 1));
+        this.onWandStateChange({
+          enabled: this.starlightWand.enabled,
+          paletteId: this.starlightWand.paletteId,
+          count: this.starlightWand.strokeCount,
+        });
+        return;
+      }
+
       this.dragging.set(e.pointerId, [e.clientX, e.clientY]);
       if (this.dragging.size === 1) {
         this.pointerDownMeta = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
       } else {
         this.pointerDownMeta = null;
+        this._cancelCharge();
       }
       if (this.dragging.size === 2) {
         const pts = [...this.dragging.values()];
@@ -933,7 +1279,43 @@ export class Experience {
     };
 
     this._onPointerMove = (e) => {
-      if (!this.dragging.has(e.pointerId)) return;
+      // 仙女棒正在作画
+      if (this._wandPointerId === e.pointerId && this.starlightWand.drawing) {
+        this._setPointerNDC(e.clientX, e.clientY);
+        const pt = this._resolveWorldPointAtNDC(this._ndc.x, this._ndc.y);
+        if (this.starlightWand.addPoint(pt, this.camera)) {
+          this.onWandNote(clamp((this._ndc.y + 1) * 0.5, 0, 1));
+        }
+        this._pointerWorld.copy(pt);
+        this._pointerLastMoveAt = performance.now();
+        return;
+      }
+
+      // 普通模式下悬停滑动：驱动可触摸魔法星海 GPU 磁力波纹 & 3D 礼盒高亮提示
+      if (!this.dragging.has(e.pointerId)) {
+        if (e.pointerType === 'mouse' && this.introProgress >= 0.72 && !this.photoFireworks.playing && this.mode !== 'FOCUS') {
+          this._setPointerNDC(e.clientX, e.clientY);
+          const pt = this._resolveWorldPointAtNDC(this._ndc.x, this._ndc.y);
+          this._pointerWorld.copy(pt);
+          this._pointerLastMoveAt = performance.now();
+          const hitGift = this.giftBoxes.setHoverAtNDC(
+            this.camera,
+            this._ndc.x,
+            this._ndc.y,
+            this.canvas.clientWidth || window.innerWidth,
+            this.canvas.clientHeight || window.innerHeight
+          );
+          const hitGemini = this.gemini.setHoverAtNDC(
+            this.camera,
+            this._ndc.x,
+            this._ndc.y,
+            this.canvas.clientWidth || window.innerWidth,
+            this.canvas.clientHeight || window.innerHeight
+          );
+          this.canvas.classList.toggle('is-hover-interactive', hitGift >= 0 || hitGemini);
+        }
+        return;
+      }
       const prev = this.dragging.get(e.pointerId);
       const dx = e.clientX - prev[0];
       const dy = e.clientY - prev[1];
@@ -941,7 +1323,10 @@ export class Experience {
 
       if (this.pointerDownMeta) {
         const distFromDown = Math.hypot(e.clientX - this.pointerDownMeta.x, e.clientY - this.pointerDownMeta.y);
-        if (distFromDown > 7) this.pointerDownMeta.moved = true;
+        if (distFromDown > 9) {
+          this.pointerDownMeta.moved = true;
+          this._cancelCharge();
+        }
       }
 
       if (this.dragging.size === 1) {
@@ -960,16 +1345,68 @@ export class Experience {
     };
 
     this._onPointerUp = (e) => {
+      if (this._wandPointerId === e.pointerId) {
+        this._wandPointerId = null;
+        this.starlightWand.endStroke();
+        this.onWandStateChange({
+          enabled: this.starlightWand.enabled,
+          paletteId: this.starlightWand.paletteId,
+          count: this.starlightWand.strokeCount,
+        });
+        return;
+      }
+
       const meta = this.pointerDownMeta;
-      if (this.dragging.size === 1 && meta && !meta.moved && performance.now() - meta.t < 320) {
-        if (e.type === 'pointerup') this.onCanvasTap();
+      const wasCharging = this._chargeState.active;
+      const chargeProgress = this._chargeState.progress;
+      this._cancelCharge();
+
+      if (wasCharging && e.type === 'pointerup' && chargeProgress >= 0.22) {
+        this._setPointerNDC(e.clientX, e.clientY);
+        const pt = this._resolveWorldPointAtNDC(this._ndc.x, this._ndc.y);
+        const scale = 1.05 + chargeProgress * 0.55;
+        this.sparkBurst.triggerHeart(pt, this.camera, this.targetTheme.sparkColors, scale, true);
+        this.treeParticles.triggerPulse(pt);
+        const fullCharge = chargeProgress >= 0.9;
+        if (fullCharge) {
+          this.nameMeteorShower.launchWave(this.camera);
+        }
+        this.onChargeRelease({
+          clientX: e.clientX,
+          clientY: e.clientY,
+          progress: chargeProgress,
+          fullCharge,
+          pan: clamp(this._ndc.x * 0.75, -0.75, 0.75),
+        });
+      } else if (this.dragging.size === 1 && meta && !meta.moved && performance.now() - meta.t < 340) {
+        this._setPointerNDC(e.clientX, e.clientY);
         let handled = false;
+
+        // 1. 优先判定是否抓中了正在飞行的「王 · 玉 · 婷」流星
+        if (this.introProgress >= 0.72 && !this.photoFireworks.playing && this.mode !== 'FOCUS') {
+          const caught = this.nameMeteorShower.pickAtNDC(
+            this.camera,
+            this._ndc.x,
+            this._ndc.y,
+            this.canvas.clientWidth || window.innerWidth,
+            this.canvas.clientHeight || window.innerHeight,
+            this.mobile
+          );
+          if (caught) {
+            this.sparkBurst.triggerHeart(caught.worldPos, this.camera, this.targetTheme.sparkColors, 1.15, true);
+            this.treeParticles.triggerPulse(caught.worldPos);
+            this.onMeteorCaught(caught);
+            handled = true;
+          }
+        }
+
+        // 2. 照片画廊点击聚焦 / 退出聚焦
         if (
+          !handled &&
           this.photoWall.shouldRender() &&
           (this.mode === 'SCATTER' || this.mode === 'FOCUS') &&
           this.introProgress >= 0.72
         ) {
-          this._setPointerNDC(e.clientX, e.clientY);
           const hitId = this.resolvePhotoAtNDC(this._ndc.x, this._ndc.y, 4);
           if (this.mode === 'FOCUS') {
             this.exitFocus();
@@ -978,8 +1415,110 @@ export class Experience {
             handled = this.focusPhoto(hitId);
           }
         }
+
+        // 2b. 点击树底悬浮 3D 盲盒礼盒开箱
+        if (!handled && this.mode === 'TREE' && this.introProgress >= 0.72 && !this.photoFireworks.playing) {
+          const giftIdx = this.giftBoxes.pickAtNDC(
+            this.camera,
+            this._ndc.x,
+            this._ndc.y,
+            this.canvas.clientWidth || window.innerWidth,
+            this.canvas.clientHeight || window.innerHeight,
+            this.mobile
+          );
+          if (giftIdx >= 0) {
+            this.giftBoxes.openBox(giftIdx);
+            handled = true;
+          }
+        }
+
+        // 2c. 点击空中 3D 许愿孔明灯查看完整心愿
+        if (!handled && this.introProgress >= 0.72 && !this.photoFireworks.playing && this.mode !== 'FOCUS') {
+          const lantern = this.skyLanterns.pickAtNDC(
+            this.camera,
+            this._ndc.x,
+            this._ndc.y,
+            this.canvas.clientWidth || window.innerWidth,
+            this.canvas.clientHeight || window.innerHeight,
+            this.mobile
+          );
+          if (lantern) {
+            this.sparkBurst.trigger(lantern.worldPos, this.targetTheme.sparkColors);
+            this.onLanternTap(lantern);
+            handled = true;
+          }
+        }
+
+        // 2d. 点击夜空 3D 双子座星图：原地唤醒双子守护星与星语
+        if (!handled && this.introProgress >= 0.72 && !this.photoFireworks.playing && this.mode !== 'FOCUS') {
+          const hitStar = this.gemini.pickAtNDC(
+            this.camera,
+            this._ndc.x,
+            this._ndc.y,
+            this.canvas.clientWidth || window.innerWidth,
+            this.canvas.clientHeight || window.innerHeight,
+            this.mobile
+          );
+          if (hitStar) {
+            this.igniteGemini(false);
+            handled = true;
+          }
+        }
+
+        // 3. 树顶五角星彩蛋：轻点五角星变身 3D 银河大爱心
+        if (!handled && this.mode === 'TREE' && this.introProgress >= 0.85 && !this.photoFireworks.playing) {
+          const starDepth = this.treeParticles.starBodyDepthAtNDC(
+            this.camera,
+            this._ndc.x,
+            this._ndc.y,
+            this.renderW,
+            this.renderH,
+            this.starPointLimit
+          );
+          if (Number.isFinite(starDepth)) {
+            this.sparkBurst.triggerHeart(this._crownVec, this.camera, this.targetTheme.sparkColors, 1.25, true);
+            this.treeParticles.triggerPulse(this._crownVec);
+            this.setMode('HEART');
+            this.onHeartEgg();
+            handled = true;
+          }
+        }
+
+        // 3b. 点击树身 3D 挂件（彩球 / 立体小爱心 / 水晶冰棱）：弹性拨动摇晃 + 溅落星粉 + 水晶叮咚
+        if (!handled && this.mode === 'TREE' && this.introProgress >= 0.82 && !this.photoFireworks.playing) {
+          const hitOrnament = this.treeOrnaments.pickAtNDC(
+            this.camera,
+            this._ndc.x,
+            this._ndc.y,
+            this.canvas.clientWidth || window.innerWidth,
+            this.canvas.clientHeight || window.innerHeight,
+            this.mobile
+          );
+          if (hitOrnament) {
+            this.sparkBurst.triggerGentleMist(hitOrnament.worldPos, this.targetTheme.sparkColors, 20);
+            this.clickRipples.trigger(hitOrnament.worldPos, 1.85, this.lerpState.ribbonColor, this.lerpState.starBody);
+            this.onOrnamentTap(hitOrnament);
+            handled = true;
+          }
+        }
+
+        // 4. 轻点空白：撒心形/星光星爆，双击天空召唤「王 · 玉 · 婷」流星
         if (!handled) {
+          if (e.type === 'pointerup') this.onCanvasTap();
           this.triggerSparkAtClient(e.clientX, e.clientY);
+          const nowMs = performance.now();
+          if (
+            this._lastTapMeta &&
+            nowMs - this._lastTapMeta.t < 360 &&
+            Math.hypot(e.clientX - this._lastTapMeta.x, e.clientY - this._lastTapMeta.y) < 48 &&
+            this.introProgress >= 0.85 &&
+            !this.photoFireworks.playing
+          ) {
+            this.nameMeteorShower.launchWave(this.camera);
+            this._lastTapMeta = null;
+          } else {
+            this._lastTapMeta = { x: e.clientX, y: e.clientY, t: nowMs };
+          }
         }
       }
       this.dragging.delete(e.pointerId);
@@ -1045,7 +1584,44 @@ export class Experience {
           ? 1.0
           : 0.0;
       this.scatterFactor += (targetScatter - this.scatterFactor) * (1 - Math.exp(-dt * 3.4));
-      const treeReady = this.introCompleted && this.scatterFactor < 0.03;
+      const targetHeart = this.mode === 'HEART' ? 1.0 : 0.0;
+      this.heartFactor += (targetHeart - this.heartFactor) * (1 - Math.exp(-dt * 3.2));
+
+      // 长按蓄力放双层爱心烟花状态推进
+      if (
+        this.dragging.size === 1 &&
+        this.pointerDownMeta &&
+        !this.pointerDownMeta.moved &&
+        this.introProgress >= 0.72 &&
+        this.mode !== 'FOCUS' &&
+        !this.photoFireworks.playing
+      ) {
+        const heldSec = (performance.now() - this.pointerDownMeta.t) / 1000;
+        if (heldSec >= 0.30) {
+          const progress = clamp((heldSec - 0.30) / 0.85, 0, 1);
+          this._chargeState.active = true;
+          this._chargeState.clientX = this.pointerDownMeta.x;
+          this._chargeState.clientY = this.pointerDownMeta.y;
+          this._chargeState.progress = progress;
+          this._chargeState.emitAccum += dt * 32;
+          if (this._chargeState.emitAccum >= 1) {
+            this._chargeState.emitAccum = 0;
+            this._setPointerNDC(this.pointerDownMeta.x, this.pointerDownMeta.y);
+            const pt = this._resolveWorldPointAtNDC(this._ndc.x, this._ndc.y);
+            this.sparkBurst.triggerChargeSwirl(pt, this.camera, this.targetTheme.sparkColors, progress);
+          }
+          this.onChargeUpdate({
+            active: true,
+            x: this.pointerDownMeta.x,
+            y: this.pointerDownMeta.y,
+            progress,
+          });
+        }
+      } else if (this._chargeState.active) {
+        this._cancelCharge();
+      }
+
+      const treeReady = this.introCompleted && this.scatterFactor < 0.03 && this.heartFactor < 0.03;
       this._advanceCountdown(dt, treeReady);
       const showReady = treeReady && !this.fireworkCountdown;
       this.photoFireworks.update(dt, showReady, this.renderW, this.renderH, this.targetTheme.accent);
@@ -1055,11 +1631,38 @@ export class Experience {
 
       const pixelScale = (this.renderH * 0.5) / Math.tan((47 * Math.PI) / 360);
       this.compositeMat.uniforms.u_time.value = this.elapsed;
+
+      // 光标触碰魔法星海磁力场平滑淡入淡出
+      const pointerFresh = performance.now() - this._pointerLastMoveAt < 260 && this.dragging.size === 0;
+      const targetForce = pointerFresh && this.introProgress >= 0.72 && !this.photoFireworks.playing ? 1.0 : 0.0;
+      this._pointerForce += (targetForce - this._pointerForce) * (1 - Math.exp(-dt * (targetForce > 0 ? 11.0 : 4.5)));
+      this.treeParticles.setPointerField(this._pointerWorld, this._pointerForce);
+
       this._updateTree(dt, pixelScale);
       this.sparkBurst.update(dt, pixelScale);
       for (const star of this.shootingStars) {
         star.update(dt, this.camera, this.introProgress, this.lerpState.ribbonColor);
       }
+      const suppressMeteors = this.photoFireworks.playing || this.mode === 'FOCUS';
+      this.nameMeteorShower.update(
+        dt,
+        this.camera,
+        pixelScale,
+        this.introProgress,
+        this.lerpState.ribbonColor,
+        this.lerpState.starBody,
+        this.targetTheme.sparkColors,
+        suppressMeteors
+      );
+      this.skyLanterns.update(dt, this.introProgress, suppressMeteors);
+      this.starlightWand.update(dt, this.camera, pixelScale, suppressMeteors);
+      const hideGifts = Math.max(this.scatterFactor, this.heartFactor, suppressMeteors ? 1 : 0);
+      this.giftBoxes.update(dt, this.introProgress, hideGifts);
+      this.clickRipples.update(dt, this.camera, suppressMeteors);
+      this.butterflies.update(dt, suppressMeteors);
+      this.sakuraPetals.update(dt, suppressMeteors);
+      this.constellation.update(dt, this.camera, suppressMeteors);
+      this.gemini.update(dt, this.camera, this.introProgress, this._isPortraitPhone(), suppressMeteors);
       this.photoWall.update(
         dt,
         this.elapsed,
@@ -1110,8 +1713,21 @@ export class Experience {
     this.quadMesh.geometry.dispose();
     this.treeParticles.dispose();
     this.ribbonMesh.dispose();
+    this.treeOrnaments.dispose();
+    this.treeCrownStar.dispose();
+    this.treeOrbitHalo.dispose();
     this.sparkBurst.dispose();
     for (const star of this.shootingStars) star.dispose();
+    this.nameMeteorShower.dispose();
+    this.heartCenterBadge.dispose();
+    this.skyLanterns.dispose();
+    this.starlightWand.dispose();
+    this.giftBoxes.dispose();
+    this.clickRipples.dispose();
+    this.butterflies.dispose();
+    this.sakuraPetals.dispose();
+    this.constellation.dispose();
+    this.gemini.dispose();
     this.photoWall.dispose();
     this.photoFireworks.dispose();
     this.renderer.dispose();

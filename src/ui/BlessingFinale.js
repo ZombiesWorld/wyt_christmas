@@ -1,3 +1,5 @@
+import { DEFAULT_FIREWORK_NAME, DEFAULT_FIREWORK_TEXT } from '../config/yuting.js';
+
 const BURST_SECONDS = 1.70;
 const TEXT_SECONDS = 4.0;
 const CENTER_BURST_START = 2.36;
@@ -109,17 +111,37 @@ function layoutText(sender, message, width, height) {
   return labels;
 }
 
-function makeBurst(x, y, start, color, sprite, scale, outer = 104) {
+function makeBurst(x, y, start, color, sprite, scale, outer = 104, shape = 'circle') {
   const inner = Math.round(outer * 0.52);
   const sparks = Array.from({ length: outer + inner }, (_, i) => {
     const core = i >= outer;
     const count = core ? inner : outer;
     const angle = ((i % outer) + Math.random()) * (2 * Math.PI / count);
     const seed = Math.random();
-    const speed = core ? 0.27 + seed * 0.44 : 0.75 + seed * 0.35;
+    let vx;
+    let vy;
+    if (shape === 'heart' && !core) {
+      const sinA = Math.sin(angle);
+      const hx = sinA * sinA * sinA;
+      const hy = -(13 * Math.cos(angle) - 5 * Math.cos(2 * angle) - 2 * Math.cos(3 * angle) - Math.cos(4 * angle)) / 16 - 0.10;
+      const ringScale = 0.88 + seed * 0.16;
+      vx = hx * ringScale;
+      vy = hy * ringScale;
+    } else if (shape === 'heart' && core) {
+      const sinA = Math.sin(angle);
+      const hx = sinA * sinA * sinA;
+      const hy = -(13 * Math.cos(angle) - 5 * Math.cos(2 * angle) - 2 * Math.cos(3 * angle) - Math.cos(4 * angle)) / 16 - 0.10;
+      const coreScale = 0.30 + seed * 0.36;
+      vx = hx * coreScale;
+      vy = hy * coreScale;
+    } else {
+      const speed = core ? 0.27 + seed * 0.44 : 0.75 + seed * 0.35;
+      vx = Math.cos(angle) * speed;
+      vy = Math.sin(angle) * speed;
+    }
     return {
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed,
+      vx,
+      vy,
       life: 0.80 + Math.random() * (BURST_SECONDS - 0.80),
       size: core ? 2.5 + seed * 2.5 : 4 + seed * 3.5,
       seed,
@@ -140,7 +162,9 @@ function makeSideBursts(palette, compact) {
     const start = 0.48 + 0.5 * index;
     const [color, sprite] = palette[(index * 3 + Math.floor(index / 4)) % palette.length];
     const radius = (compact ? 0.72 : 0.86) + 0.31 * tier;
-    return makeBurst(x, y, start, color, sprite, radius, compact ? 42 : 62);
+    // 第 0 颗保持圆形作为基准，其余交替穿插浪漫心形礼花弹
+    const shape = index > 0 && index % 2 === 1 ? 'heart' : 'circle';
+    return makeBurst(x, y, start, color, sprite, radius, compact ? 42 : 62, shape);
   });
 }
 
@@ -210,17 +234,19 @@ function drawBlessing(ctx, labels, width, age, alpha, reduced, theme, sprite) {
   const expansion = 1 - 0.16 * flash;
   const centerY = (labels[0].y - labels[0].height / 2
     + labels.at(-1).y + labels.at(-1).height / 2) / 2;
-  ctx.fillStyle = theme.textColor;
-  for (const label of labels) {
+  for (let labelIdx = 0; labelIdx < labels.length; labelIdx++) {
+    const label = labels[labelIdx];
+    const isNameRow = labels.length > 1 && labelIdx === 0;
+    ctx.fillStyle = isNameRow ? '#ffd6ea' : theme.textColor;
     for (const [x, y, seed] of label.points) {
       const angle = seed * Math.PI * 2;
       const px = width / 2 + x * expansion + Math.cos(angle) * release * 38;
       const py = centerY + (label.y + y - centerY) * expansion + (16 + Math.sin(angle) * 31) * release;
-      const size = 0.90 + seed * 0.80;
+      const size = (isNameRow ? 1.05 : 0.90) + seed * 0.85;
       const twinkle = reduced ? 0.94 : 0.72 + 0.27 * Math.cos(age * 5 + seed * 31);
       ctx.globalAlpha = Math.min(1, alpha * twinkle * (1 + 0.26 * flash));
       ctx.fillRect(px - size * 0.5, py - size * 0.5, size, size);
-      if (seed > 0.93) paintSpark(ctx, sprite, px, py, 3.8 + flash * 2);
+      if (seed > (isNameRow ? 0.89 : 0.93)) paintSpark(ctx, sprite, px, py, (isNameRow ? 4.4 : 3.8) + flash * 2);
     }
   }
 }
@@ -260,29 +286,31 @@ export class BlessingFinale {
       complete();
       return;
     }
-    const sender = clean(blessing.sender, 16);
-    const message = clean(blessing.fireworkText, 24) || '圣诞快乐';
+    const rawSender = clean(blessing.sender, 16);
+    const rawMessage = clean(blessing.fireworkText, 24);
+    const sender = rawSender || (!rawMessage ? DEFAULT_FIREWORK_NAME : '');
+    const message = rawMessage || DEFAULT_FIREWORK_TEXT;
     this.canvas.setAttribute('aria-label', [sender, message].filter(Boolean).join(' · '));
     this.canvas.hidden = false;
 
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const amber = sparkSprite('#ffb54b');
-    const rose = sparkSprite('#ff826f');
+    const rose = sparkSprite('#ff82a8');
     const blue = sparkSprite('#a2bbff');
     const pearl = sparkSprite('#e9a9ff');
     const bursts = reduced ? [] : standalone ? makeSideBursts(
-      [['#ffc877', amber], ['#ffad92', rose], ['#b9caff', blue], ['#f2bdff', pearl]],
+      [['#ffc877', amber], ['#ff9ec0', rose], ['#b9caff', blue], ['#f2bdff', pearl]],
       (this.canvas.clientWidth || window.innerWidth) <= 820
     ) : [
-      makeBurst(0.17, 0.25, 0.54, '#ffc877', amber, 1.03),
-      makeBurst(0.80, 0.21, 0.72, '#b9caff', blue, 0.94),
-      makeBurst(0.31, 0.40, 0.94, '#ffad92', rose, 0.85),
-      makeBurst(0.71, 0.43, 1.14, GOLD, amber, 1.06),
-      makeBurst(0.105, 0.51, 1.47, '#b9caff', blue, 0.69),
-      makeBurst(0.89, 0.55, 1.67, '#f2bdff', pearl, 0.81),
+      makeBurst(0.17, 0.25, 0.54, '#ffc877', amber, 1.03, 104, 'circle'),
+      makeBurst(0.80, 0.21, 0.72, '#ff9ec0', rose, 0.96, 104, 'heart'),
+      makeBurst(0.31, 0.40, 0.94, '#ffad92', rose, 0.88, 104, 'heart'),
+      makeBurst(0.71, 0.43, 1.14, GOLD, amber, 1.06, 104, 'circle'),
+      makeBurst(0.105, 0.51, 1.47, '#b9caff', blue, 0.72, 104, 'circle'),
+      makeBurst(0.89, 0.55, 1.67, '#f2bdff', pearl, 0.86, 104, 'heart'),
     ];
     const centerBurst = reduced ? null : makeBurst(
-      0.5, 0.49, standalone ? bursts.at(-1).start + 0.95 : CENTER_BURST_START, GOLD, amber, 1, 304
+      0.5, 0.49, standalone ? bursts.at(-1).start + 0.95 : CENTER_BURST_START, GOLD, amber, 1, 304, 'heart'
     );
     const textStart = centerBurst ? centerBurst.start + 0.30 : 0;
     let width = 0;
