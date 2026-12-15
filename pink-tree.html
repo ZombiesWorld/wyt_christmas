@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#040108" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>幻粉星尘圣诞树 · 3D 魔法粒子光影演示</title>
+</head>
+<body>
+  <canvas id="pink-scene" aria-label="幻粉粒子魔法圣诞树 3D 交互画布" tabindex="0"></canvas>
+
+  <!-- 顶部诗意标题与导航 -->
+  <header class="top-hud">
+    <div class="title-block">
+      <div class="eyebrow">✦ MAGICAL PINK PARTICLES · VOLUMETRIC FOG &amp; BOKEH</div>
+      <h1 class="hero-title">幻粉星尘圣诞树</h1>
+      <p class="hero-sub">纯光粒雕刻 · 鎏金彩灯与礼盒 · 六瓣飞雪、极光与柔焦散景</p>
+    </div>
+
+    <div class="top-actions">
+      <div id="stats-pill" class="stats-pill" aria-live="polite">正在凝聚粉光星尘…</div>
+      <a class="nav-pill" href="./index.html" title="返回主星河圣诞树页面">← 返回主星河</a>
+    </div>
+  </header>
+
+  <!-- 光影氛围微调浮窗 -->
+  <section id="tune-panel" class="tune-panel hidden" role="dialog" aria-label="光影与氛围参数调校">
+    <div class="tune-header">
+      <span>光影氛围调校</span>
+      <button id="btn-tune-reset" class="tune-reset" type="button">重置</button>
+    </div>
+
+    <label class="tune-row">
+      <span class="tune-label">体积光雾 <strong id="val-fog">85%</strong></span>
+      <input id="slider-fog" type="range" min="0" max="1.6" step="0.05" value="0.85" />
+    </label>
+
+    <label class="tune-row">
+      <span class="tune-label">光学散景 <strong id="val-bokeh">90%</strong></span>
+      <input id="slider-bokeh" type="range" min="0" max="1.6" step="0.05" value="0.90" />
+    </label>
+
+    <label class="tune-row">
+      <span class="tune-label">霓虹辉光 <strong id="val-bloom">100%</strong></span>
+      <input id="slider-bloom" type="range" min="0.4" max="1.6" step="0.05" value="1.00" />
+    </label>
+
+    <label class="tune-row">
+      <span class="tune-label">星尘流速 <strong id="val-swirl">100%</strong></span>
+      <input id="slider-swirl" type="range" min="0.2" max="2.0" step="0.05" value="1.00" />
+    </label>
+  </section>
+
+  <!-- 底部悬浮展陈控制栏 -->
+  <nav class="showcase-dock" aria-label="幻粉圣诞树控制栏">
+    <div id="mood-group" class="pill-group" role="group" aria-label="幻粉氛围切换"></div>
+
+    <div class="dock-sep" aria-hidden="true"></div>
+
+    <div id="camera-group" class="pill-group" role="group" aria-label="电影镜头视角"></div>
+
+    <div class="dock-sep" aria-hidden="true"></div>
+
+    <div class="pill-group">
+      <button id="btn-rotate" class="dock-btn active" type="button" title="暂停或继续自动环绕 (Space)">❚❚ 环绕</button>
+      <button id="btn-replay" class="dock-btn" type="button" title="重播粉光星尘绽放开场 (R)">✦ 绽放</button>
+      <button id="btn-tune" class="dock-btn" type="button" title="调节体积雾、散景与电影辉光 (T)" aria-expanded="false">光影</button>
+
+      <label class="quality-select-wrap" title="渲染粒子密度与分辨率">
+        <select id="select-quality" aria-label="画质档位">
+          <option value="smooth">流畅</option>
+          <option value="high" selected>精细</option>
+          <option value="ultra">8K 极致</option>
+        </select>
+      </label>
+
+      <button id="btn-capture" class="dock-btn" type="button" title="导出当前画面高清壁纸 PNG (P)">保存壁纸</button>
+      <button id="btn-fullscreen" class="dock-btn" type="button" title="切换全屏沉浸模式 (F)">全屏</button>
+      <button id="btn-hide-ui" class="dock-btn" type="button" title="隐藏全部界面，纯净欣赏 (H)">纯净</button>
+    </div>
+  </nav>
+
+  <!-- 纯净模式下的右上角唤醒按钮 -->
+  <button id="btn-restore-ui" class="restore-ui-btn hidden" type="button" title="恢复控制界面 (H)">✦ 显示控制栏</button>
+
+  <!-- 底部极简交互提示 -->
+  <div class="hint-bar">拖拽 360° 旋转 · 滚轮缩放赏细节 · 轻点放飞圣诞许愿星与结晶飞雪 · H 纯净欣赏</div>
+
+  <!-- WebGL 异常提示 -->
+  <div id="webgl-fallback" class="webgl-fallback hidden" role="alert">
+    <strong>无法初始化 3D 光影画布</strong>
+    <p id="webgl-fallback-msg">请使用支持 WebGL2 的现代浏览器（Chrome / Edge / Safari / Firefox）并开启硬件加速。</p>
+    <a class="nav-pill" href="./index.html">返回主星河</a>
+  </div>
+
+  <script type="module" src="/src/pink-demo/main.js"></script>
+</body>
+</html>
