@@ -18,6 +18,13 @@ import {
   buildSnowflakeGeometry,
   buildBokehGeometry,
 } from '../src/pink-demo/PinkTreeGeometry.js';
+import {
+  INTRO_TIMING,
+  computeIntroPhase,
+  introRibbonCurvePoint,
+  buildIntroRibbonGeometry,
+  buildIntroRibbonDustGeometry,
+} from '../src/pink-demo/IntroRibbon.js';
 
 test('pink demo presets define valid 6-tone HDR pink+champagne palettes, qualities, and camera views', () => {
   assert.deepEqual(PINK_MOOD_ORDER, ['neonFantasy', 'sakuraDream', 'roseOrchid']);
@@ -155,6 +162,46 @@ test('buildSnowflakeGeometry and buildBokehGeometry populate finite festive snow
   } finally {
     snow.geometry.dispose();
     bokeh.geometry.dispose();
+  }
+});
+
+test('IntroRibbon spirals monotonically from base to apex and transitions cleanly into apex detonation', () => {
+  const start = computeIntroPhase(0);
+  const midClimb = computeIntroPhase(INTRO_TIMING.climbEnd * 0.5);
+  const atBurst = computeIntroPhase(INTRO_TIMING.burstStart + 0.04);
+  const end = computeIntroPhase(1);
+
+  assert.equal(start.climbHead, 0);
+  assert.equal(start.burstProgress, 0);
+  assert.ok(midClimb.climbHead > 0.35 && midClimb.climbHead < 0.75);
+  assert.ok(midClimb.ribbonOpacity > 0.9);
+  assert.equal(midClimb.burstProgress, 0);
+
+  assert.ok(atBurst.burstProgress > 0 && atBurst.flashStrength > 0.3);
+  assert.equal(end.burstProgress, 1);
+  assert.equal(end.ribbonOpacity, 0);
+  assert.equal(end.cameraLookYOffset, 0);
+
+  // 验证螺旋彩带曲线从底座单调螺旋攀升至树顶星冠
+  const [x0, y0, z0] = introRibbonCurvePoint(0, 0);
+  const [xm, ym, zm] = introRibbonCurvePoint(0.5, 0);
+  const [x1, y1, z1] = introRibbonCurvePoint(1, 0);
+  assert.ok(y0 < ym && ym < y1);
+  assert.ok(Math.abs(y1 - TREE_METRICS.starY) < 1e-4);
+  assert.ok(Math.hypot(x0, z0) > Math.hypot(xm, zm) && Math.hypot(xm, zm) > Math.hypot(x1, z1));
+
+  const ribbonGeo = buildIntroRibbonGeometry(120);
+  const dust = buildIntroRibbonDustGeometry(600, 99);
+  try {
+    const rPos = ribbonGeo.getAttribute('position');
+    assert.equal(rPos.count, 2 * (120 + 1) * 2);
+    for (let i = 0; i < rPos.count; i++) {
+      assert.ok(Number.isFinite(rPos.getX(i)) && Number.isFinite(rPos.getY(i)) && Number.isFinite(rPos.getZ(i)));
+    }
+    assert.equal(dust.count, 600);
+  } finally {
+    ribbonGeo.dispose();
+    dust.geometry.dispose();
   }
 });
 

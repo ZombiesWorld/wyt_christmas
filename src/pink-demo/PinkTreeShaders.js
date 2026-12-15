@@ -9,6 +9,7 @@ uniform float u_time;
 uniform float u_pixelScale;
 uniform float u_sizeBoost;
 uniform float u_intro;
+uniform float u_burst;      // 树尖引爆后 0..1 爆裂炸现进度
 uniform float u_swirlSpeed;
 uniform vec3 u_palette[6];
 uniform vec3 u_fogTint;
@@ -127,7 +128,7 @@ void main() {
   }
 
   // =========================================================================
-  // 2. 自底向上螺旋绽放开场动画 (u_intro: 0 -> 1)
+  // 2. 两段式电影开场：彩带螺旋上升时隐藏树体 → 抵达树尖爆开，由星冠炸现全树！
   // =========================================================================
   float introFade = 1.0;
   float introScale = 1.0;
@@ -135,48 +136,58 @@ void main() {
 
   if (u_intro < 0.999) {
     if (kind == 8) {
-      introFade = smoothstep(0.0, 0.28, u_intro);
-    } else if (kind == 7 || kind == 11) {
-      float poolP = smoothstep(kind == 11 ? 0.12 : 0.0, kind == 11 ? 0.52 : 0.42, u_intro);
-      if (poolP <= 0.001) {
-        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-        gl_PointSize = 0.0;
-        return;
-      }
-      if (kind == 7) {
-        p.xz = rot2(p.xz * mix(0.12, 1.0, poolP), (1.0 - poolP) * 2.4);
-      } else {
-        p.y -= (1.0 - poolP) * 0.35;
-      }
-      introFade = poolP;
-      introScale = mix(0.45, 1.0, poolP);
+      // 远景深空星辰在暗夜中率先静谧浮现，衬托飞舞上升的魔法彩带
+      introFade = smoothstep(0.0, 0.18, u_intro);
+    } else if (u_burst <= 0.001) {
+      // Act 1 彩带攀升阶段：树体与挂饰完全隐于星芒之中，留出纯净舞台给彩带
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      gl_PointSize = 0.0;
+      return;
     } else if (kind == 5) {
-      float starP = smoothstep(0.72, 0.96, u_intro);
-      if (starP <= 0.001) {
-        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-        gl_PointSize = 0.0;
-        return;
-      }
-      float pop = starP * (1.0 + 0.22 * sin(starP * 3.14159265));
+      // 树顶星冠在引爆瞬间率先璀璨绽放
+      float starT = clamp(u_burst / 0.34, 0.0, 1.0);
+      float easeStar = 1.0 - pow(1.0 - starT, 3.2);
+      float pop = easeStar * (1.0 + 0.35 * sin(starT * 3.14159265) * (1.0 - starT * 0.4));
       vec3 starCenter = vec3(0.0, ${TREE_METRICS.starY.toFixed(2)}, 0.0);
       p = starCenter + (p - starCenter) * pop;
-      introFade = starP;
-      introScale = mix(0.35, 1.0, starP);
-      introLead = sin(starP * 3.14159265) * 0.85;
+      introFade = smoothstep(0.0, 0.14, starT);
+      introScale = mix(1.65, 1.0, easeStar) * introFade;
+      introLead = pow(1.0 - easeStar, 1.8) * 1.45;
     } else {
-      float h = clamp((position.y - 0.3) / 10.2, 0.0, 1.0);
-      float front = smoothstep(0.10, 0.80, u_intro);
-      float appear = smoothstep(h - 0.09, h + 0.07, front * 1.09);
-      if (appear <= 0.001) {
+      // Act 2 树尖星冠爆开：全树粒子、彩灯、挂饰、礼盒与银河底座如璀璨烟花瀑般由树尖瞬间向四周炸开落位！
+      float h = clamp((position.y - 0.05) / 10.55, 0.0, 1.0);
+      float jitter = fract(aPhase * 3.713) * 0.055;
+      float extraDelay = (kind == 7) ? 0.05 : ((kind == 11) ? 0.06 : ((kind == 6) ? 0.03 : 0.0));
+      float delay = (1.0 - h) * 0.10 + extraDelay + jitter;
+      float localT = clamp((u_burst - delay) / max(0.42, 0.96 - delay), 0.0, 1.0);
+      if (localT <= 0.001) {
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         gl_PointSize = 0.0;
         return;
       }
-      p.xz = rot2(p.xz * mix(1.42, 1.0, appear), (1.0 - appear) * 2.1);
-      p.y -= (1.0 - appear) * 0.45;
-      introFade = appear;
-      introScale = mix(0.4, 1.0, appear);
-      introLead = sin(appear * 3.14159265) * 0.85 * (1.0 - smoothstep(0.78, 0.95, u_intro));
+
+      // 高爆发初速 + 丝滑磁吸减速落位（Quartic Ease-Out）
+      float e = 1.0 - pow(1.0 - localT, 3.8);
+      vec3 apex = vec3(0.0, ${TREE_METRICS.starY.toFixed(2)}, 0.0);
+      vec3 offsetFromApex = p - apex;
+
+      // 爆开时的旋风扭转 + 向外向上的烟花穹顶抛物线弧度
+      float swirlAng = (1.0 - e) * (1.75 + 1.05 * (1.0 - h));
+      vec3 curRel = offsetFromApex * e;
+      curRel.xz = rot2(curRel.xz, swirlAng);
+
+      float xzLen = length(offsetFromApex.xz);
+      vec2 radDir = xzLen > 0.001 ? (offsetFromApex.xz / xzLen) : vec2(cos(aPhase), sin(aPhase));
+      float arc = sin(e * 3.14159265) * pow(1.0 - e, 0.42);
+      float burstSpread = (kind == 7) ? 2.8 : (1.75 + 2.35 * (1.0 - h));
+      curRel.xz += radDir * arc * burstSpread;
+      curRel.y += arc * (2.55 + 1.25 * h);
+
+      p = apex + curRel;
+
+      introFade = smoothstep(0.0, 0.055, localT);
+      introScale = mix(1.55, 1.0, e) * smoothstep(0.0, 0.04, localT);
+      introLead = pow(1.0 - e, 1.75) * 1.45 * introFade;
     }
   }
 
@@ -413,25 +424,26 @@ uniform float u_pixelScale;
 uniform float u_intro;
 uniform float u_time;
 uniform float u_wishWarmth;
+uniform float u_burstFlash;
 
 out float v_vis;
 out float v_warmth;
 
 void main() {
-  float vis = smoothstep(0.76, 0.98, u_intro);
+  float vis = smoothstep(0.51, 0.62, u_intro);
   v_vis = vis;
-  v_warmth = u_wishWarmth;
+  v_warmth = clamp(u_wishWarmth + u_burstFlash * 1.25, 0.0, 1.6);
   if (vis <= 0.001) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     gl_PointSize = 0.0;
     return;
   }
-  float pop = vis * (1.0 + 0.20 * sin(vis * 3.14159265));
+  float pop = vis * (1.0 + 0.25 * sin(vis * 3.14159265) + u_burstFlash * 0.72);
   vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   gl_Position = clip;
   float breath = 1.0 + 0.04 * sin(u_time * 1.1) + u_wishWarmth * 0.22;
   float sz = 4.0 * u_pixelScale * pop * breath / max(clip.w, 0.2);
-  gl_PointSize = clamp(sz, 4.0, 260.0);
+  gl_PointSize = clamp(sz, 4.0, 320.0);
 }
 `;
 
@@ -509,7 +521,7 @@ void main() {
   float nearFade = smoothstep(3.2, 7.2, depthW);
   float farFade = 1.0 - smoothstep(34.0, 52.0, depthW);
   float yFade = smoothstep(-1.1, 0.8, p.y) * (1.0 - smoothstep(15.2, 17.6, p.y));
-  float introVis = smoothstep(0.15, 0.75, u_intro);
+  float introVis = smoothstep(0.55, 0.90, u_intro);
 
   // 靠近圣诞树时反射出柔和的粉暖光辉
   float distTree = length(p.xz);
@@ -704,7 +716,7 @@ float noise2(vec2 p) {
 
 void main() {
   if (u_intensity <= 0.005 || u_intro <= 0.01) discard;
-  float introVis = smoothstep(0.15, 0.85, u_intro);
+  float introVis = smoothstep(0.55, 0.94, u_intro);
 
   // 两道在深空远方轻轻摇曳的丝绸状极光折带
   float x = vUv.x;
@@ -780,7 +792,7 @@ void main() {
   float depthW = max(clip.w, 0.1);
   float nearFade = smoothstep(2.4, 7.2, depthW);
   float farFade = 1.0 - smoothstep(38.0, 56.0, depthW);
-  float introVis = smoothstep(0.16, 0.88, u_intro);
+  float introVis = smoothstep(0.55, 0.92, u_intro);
 
   float focusDist = abs(depthW - 22.0);
   float cocBoost = 1.0 + clamp(focusDist / 24.0, 0.0, 0.55);
@@ -892,7 +904,12 @@ float fbm(vec2 p) {
 
 void main() {
   if (u_intensity <= 0.005 || u_intro <= 0.01) discard;
-  float introVis = smoothstep(0.08, 0.72, u_intro);
+  float burstVis = smoothstep(0.53, 0.88, u_intro);
+  // 地面薄雾在彩带启程时先亮起一丝柔粉底韵，引爆瞬间全量舒展
+  float introVis = (u_mode == 0)
+    ? mix(0.26 * smoothstep(0.0, 0.22, u_intro), 1.0, burstVis)
+    : burstVis;
+  if (introVis <= 0.002) discard;
 
   if (u_mode == 0) {
     vec2 c = vUv * 2.0 - 1.0;

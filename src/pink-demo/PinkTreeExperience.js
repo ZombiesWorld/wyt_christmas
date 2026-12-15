@@ -12,6 +12,18 @@ import {
   buildSnowflakeGeometry,
 } from './PinkTreeGeometry.js';
 import {
+  INTRO_TIMING,
+  computeIntroPhase,
+  buildIntroRibbonGeometry,
+  buildIntroRibbonDustGeometry,
+  INTRO_RIBBON_VS,
+  INTRO_RIBBON_FS,
+  INTRO_DUST_VS,
+  INTRO_DUST_FS,
+  BURST_FLASH_VS,
+  BURST_FLASH_FS,
+} from './IntroRibbon.js';
+import {
   PINK_PARTICLE_VS,
   PINK_PARTICLE_FS,
   APEX_FLARE_VS,
@@ -67,18 +79,21 @@ export class PinkTreeExperience {
       exposure: this.targetMood.exposure,
     };
 
-    // 开场电影绽放进度
-    this.introDuration = 3.8;
+    // 开场两段式编排：彩带螺旋上升 -> 树尖爆裂炸现圣诞树
+    this.introDuration = INTRO_TIMING.duration;
     this.introElapsed = 0;
     this.introProgress = 0;
+    this._introBurstFired = false;
+    this._userMovedCamera = false;
+    this._warmedUp = false;
 
     // 轨道相机状态
     const camInit = CAMERA_PRESETS[this.cameraPresetId];
     this.autoRotate = true;
     this.autoOrbitSpeed = camInit.autoOrbitSpeed;
-    this.yaw = camInit.yaw - 0.55;
-    this.pitch = camInit.pitch - 0.06;
-    this.distance = (this._isPortrait() ? 25.5 : camInit.distance) * 1.15;
+    this.yaw = camInit.yaw - 0.52;
+    this.pitch = camInit.pitch - 0.04;
+    this.distance = this._isPortrait() ? 25.5 : camInit.distance;
     this.targetY = camInit.targetY;
     this.targetYaw = camInit.yaw;
     this.targetPitch = camInit.pitch;
@@ -122,6 +137,7 @@ export class PinkTreeExperience {
 
     this._initRenderer();
     this._initScene();
+    this._initIntroShowcase();
     this._initChristmasClickSystem();
     this._initPostprocessing();
     this._bindEvents();
@@ -253,6 +269,7 @@ export class PinkTreeExperience {
       u_pixelScale: { value: 700 },
       u_sizeBoost: { value: 1.0 },
       u_intro: { value: 0 },
+      u_burst: { value: 0 },
       u_swirlSpeed: { value: this.atmosphere.swirlSpeed },
       u_densityNorm: { value: 1.0 },
       u_palette: { value: this.lerpMood.palette.map((v) => v.clone()) },
@@ -315,6 +332,7 @@ export class PinkTreeExperience {
       u_intro: { value: 0 },
       u_time: { value: 0 },
       u_wishWarmth: { value: 0 },
+      u_burstFlash: { value: 0 },
       u_primaryColor: { value: this.lerpMood.palette[0].clone() },
       u_coreColor: { value: this.lerpMood.palette[4].clone() },
       u_goldColor: { value: this.lerpMood.palette[5].clone() },
@@ -357,6 +375,132 @@ export class PinkTreeExperience {
     this.bokehPoints.frustumCulled = false;
     this.bokehPoints.renderOrder = 8;
     this.scene.add(this.bokehPoints);
+  }
+
+  /**
+   * 开场彩带螺旋攀升 + 尾迹魔法星尘 + 树尖星冠爆裂闪光系统（纯 GPU 驱动，零卡顿）
+   */
+  _initIntroShowcase() {
+    this.introGroup = new THREE.Group();
+
+    // 1. 双股 3D 流光丝绸彩带（电光霓虹粉 + 圣诞香槟金）
+    this.introRibbonGeo = buildIntroRibbonGeometry(320);
+    this.introRibbonUniforms = {
+      u_time: { value: 0 },
+      u_spin: { value: 0 },
+      u_head: { value: 0 },
+      u_tail: { value: 0 },
+      u_opacity: { value: 0 },
+      u_pinkColor: { value: this.lerpMood.palette[0].clone() },
+      u_goldColor: { value: this.lerpMood.palette[5].clone() },
+      u_coreColor: { value: this.lerpMood.palette[4].clone() },
+    };
+    this.introRibbonMat = new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      uniforms: this.introRibbonUniforms,
+      vertexShader: INTRO_RIBBON_VS,
+      fragmentShader: INTRO_RIBBON_FS,
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+    });
+    this.introRibbonMesh = new THREE.Mesh(this.introRibbonGeo, this.introRibbonMat);
+    this.introRibbonMesh.frustumCulled = false;
+    this.introRibbonMesh.renderOrder = 10;
+
+    // 2. 彩带沿途飘洒的魔法星尘粒子
+    const dust = buildIntroRibbonDustGeometry(2600);
+    this.introDustGeo = dust.geometry;
+    this.introDustUniforms = {
+      u_time: { value: 0 },
+      u_pixelScale: { value: 700 },
+      u_head: { value: 0 },
+      u_tail: { value: 0 },
+      u_opacity: { value: 0 },
+      u_spin: { value: 0 },
+      u_pinkColor: { value: this.lerpMood.palette[0].clone() },
+      u_goldColor: { value: this.lerpMood.palette[5].clone() },
+      u_coreColor: { value: this.lerpMood.palette[4].clone() },
+    };
+    this.introDustMat = new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      uniforms: this.introDustUniforms,
+      vertexShader: INTRO_DUST_VS,
+      fragmentShader: INTRO_DUST_FS,
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.introDustPoints = new THREE.Points(this.introDustGeo, this.introDustMat);
+    this.introDustPoints.frustumCulled = false;
+    this.introDustPoints.renderOrder = 10;
+
+    // 3. 树尖爆裂瞬间的十二芒星芒与扩散光环
+    this.burstFlashGeo = new THREE.BufferGeometry();
+    this.burstFlashGeo.setAttribute(
+      'position',
+      new THREE.Float32BufferAttribute([0, TREE_METRICS.starY, 0], 3),
+    );
+    this.burstFlashUniforms = {
+      u_pixelScale: { value: 700 },
+      u_burst: { value: 0 },
+      u_pinkColor: { value: this.lerpMood.palette[0].clone() },
+      u_goldColor: { value: this.lerpMood.palette[5].clone() },
+      u_coreColor: { value: this.lerpMood.palette[4].clone() },
+    };
+    this.burstFlashMat = new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      uniforms: this.burstFlashUniforms,
+      vertexShader: BURST_FLASH_VS,
+      fragmentShader: BURST_FLASH_FS,
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.burstFlashPoints = new THREE.Points(this.burstFlashGeo, this.burstFlashMat);
+    this.burstFlashPoints.frustumCulled = false;
+    this.burstFlashPoints.renderOrder = 11;
+
+    this.introGroup.add(this.introRibbonMesh, this.introDustPoints, this.burstFlashPoints);
+    this.scene.add(this.introGroup);
+  }
+
+  /**
+   * 树尖引爆瞬间撒出的金粉星芒与结晶飞雪礼花
+   */
+  _fireApexDetonationShow() {
+    const pal = this.lerpMood.palette;
+    // 1. 树尖撒出漫天飘落的六瓣结晶雪花
+    this._spawnSnowflakeBloom(this._crownPos, 36, 1.55);
+
+    // 2. 四射爆开的暖金与霓虹粉流光星粒
+    for (let i = 0; i < 64; i++) {
+      const s = this._allocClickSprite();
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      const speed = 2.6 + Math.random() * 5.8;
+
+      s.alive = true;
+      s.age = 0;
+      s.life = 1.05 + Math.random() * 0.95;
+      s.pos.copy(this._crownPos);
+      s.vel.set(
+        Math.sin(phi) * Math.cos(theta) * speed,
+        Math.cos(phi) * speed * 0.78 + 0.85,
+        Math.sin(phi) * Math.sin(theta) * speed,
+      );
+      s.gravity = -1.35;
+      s.drag = 1.85;
+      s.size = i % 5 === 0 ? 0.36 + Math.random() * 0.22 : 0.16 + Math.random() * 0.16;
+      s.rot = Math.random() * Math.PI * 2;
+      s.spin = (Math.random() < 0.5 ? -1 : 1) * 1.4;
+      s.shape = i % 5 === 0 ? 1 : 2;
+      s.col.copy(i % 3 === 0 ? pal[5] : (i % 3 === 1 ? pal[0] : pal[4])).multiplyScalar(1.08);
+    }
   }
 
   /**
@@ -800,10 +944,13 @@ export class PinkTreeExperience {
   replayIntro() {
     this.introElapsed = 0;
     this.introProgress = 0;
+    this._introBurstFired = false;
+    this._userMovedCamera = false;
+    if (this.introGroup) this.introGroup.visible = true;
     const preset = CAMERA_PRESETS[this.cameraPresetId] || CAMERA_PRESETS.cinema;
-    this.yaw = preset.yaw - 0.65;
-    this.pitch = preset.pitch - 0.08;
-    this.distance = (this._isPortrait() ? 25.5 : preset.distance) * 1.14;
+    this.yaw = preset.yaw - 0.52;
+    this.pitch = preset.pitch - 0.05;
+    this.distance = this._isPortrait() ? 25.5 : preset.distance;
     this.targetYaw = preset.yaw;
     this.targetPitch = preset.pitch;
     this.targetDistance = this._isPortrait() ? 25.5 : preset.distance;
@@ -917,7 +1064,10 @@ export class PinkTreeExperience {
       if (this.pointers.size === 1) {
         if (this.pointerDownMeta) {
           const dist = Math.hypot(e.clientX - this.pointerDownMeta.x, e.clientY - this.pointerDownMeta.y);
-          if (dist > 6) this.pointerDownMeta.moved = true;
+          if (dist > 6) {
+            this.pointerDownMeta.moved = true;
+            this._userMovedCamera = true;
+          }
         }
         this.targetYaw -= dx * 0.0056;
         this.targetPitch = clamp(this.targetPitch + dy * 0.0046, -0.22, 0.92);
@@ -952,6 +1102,7 @@ export class PinkTreeExperience {
 
     this._onWheel = (e) => {
       e.preventDefault();
+      this._userMovedCamera = true;
       const factor = Math.exp(e.deltaY * 0.0011);
       this.targetDistance = clamp(this.targetDistance * factor, 8.5, 36.0);
     };
@@ -980,6 +1131,16 @@ export class PinkTreeExperience {
     this.apexFlareUniforms.u_goldColor.value.copy(this.lerpMood.palette[5]);
     this.snowUniforms.u_pinkTint.value.copy(this.lerpMood.palette[1]);
     this.snowUniforms.u_goldTint.value.copy(this.lerpMood.palette[5]);
+
+    this.introRibbonUniforms.u_pinkColor.value.copy(this.lerpMood.palette[0]);
+    this.introRibbonUniforms.u_goldColor.value.copy(this.lerpMood.palette[5]);
+    this.introRibbonUniforms.u_coreColor.value.copy(this.lerpMood.palette[4]);
+    this.introDustUniforms.u_pinkColor.value.copy(this.lerpMood.palette[0]);
+    this.introDustUniforms.u_goldColor.value.copy(this.lerpMood.palette[5]);
+    this.introDustUniforms.u_coreColor.value.copy(this.lerpMood.palette[4]);
+    this.burstFlashUniforms.u_pinkColor.value.copy(this.lerpMood.palette[0]);
+    this.burstFlashUniforms.u_goldColor.value.copy(this.lerpMood.palette[5]);
+    this.burstFlashUniforms.u_coreColor.value.copy(this.lerpMood.palette[4]);
 
     tmp.set(...target.voidBase);
     this.lerpMood.voidBase.lerp(tmp, k);
@@ -1022,16 +1183,29 @@ export class PinkTreeExperience {
   _step(dt) {
     this.elapsed += dt;
 
-    if (this.introElapsed < this.introDuration) {
+    // 1. 线性推进开场时间轴，交由 computeIntroPhase 精确驱动双段丝滑缓动
+    if (this._warmedUp && this.introElapsed < this.introDuration) {
       this.introElapsed = Math.min(this.introDuration, this.introElapsed + dt);
-      const t = this.introElapsed / this.introDuration;
-      this.introProgress = t * t * (3 - 2 * t);
-    } else {
+      this.introProgress = clamp(this.introElapsed / this.introDuration, 0, 1);
+    } else if (this.introElapsed >= this.introDuration) {
       this.introProgress = 1;
     }
 
+    const introPhase = computeIntroPhase(this.introProgress);
+
+    // 彩带抵达树尖的瞬间触发树顶金粉飞雪爆裂礼花
+    if (!this._introBurstFired && this.introProgress >= INTRO_TIMING.burstStart) {
+      this._introBurstFired = true;
+      this._fireApexDetonationShow();
+    }
+
+    // 开场结束后彻底隐藏彩带与爆裂网格，零额外 GPU 开销
+    this.introGroup.visible = this.introProgress < 0.996;
+
     if (this.autoRotate && this.pointers.size === 0) {
-      this.targetYaw += dt * this.autoOrbitSpeed * this.atmosphere.swirlSpeed;
+      // 彩带螺旋攀升期略微加快环绕，增强立体动感；爆开后回归沉静巡航
+      const introOrbitBoost = this.introProgress < INTRO_TIMING.burstStart ? 1.85 : 1.0;
+      this.targetYaw += dt * this.autoOrbitSpeed * this.atmosphere.swirlSpeed * introOrbitBoost;
     }
 
     const camEase = 1 - Math.exp(-dt * 4.2);
@@ -1044,12 +1218,17 @@ export class PinkTreeExperience {
     const swayPitch = this.pitch + Math.cos(this.elapsed * 0.19) * 0.008;
     const cosP = Math.cos(swayPitch);
 
+    // 未被用户手动接管相机时，开场镜头随彩带优雅上移并在爆裂时顺滑拉远展露全树
+    const introCamBlend = this._userMovedCamera || this.introProgress >= 0.999 ? 0 : 1;
+    const effDist = this.distance * (1 + (introPhase.cameraDistMul - 1) * introCamBlend);
+    const effLookY = this.targetY + introPhase.cameraLookYOffset * introCamBlend;
+
     this.camera.position.set(
-      Math.cos(swayYaw) * cosP * this.distance,
-      this.targetY + Math.sin(swayPitch) * this.distance,
-      Math.sin(swayYaw) * cosP * this.distance,
+      Math.cos(swayYaw) * cosP * effDist,
+      effLookY + Math.sin(swayPitch) * effDist,
+      Math.sin(swayYaw) * cosP * effDist,
     );
-    this._lookTarget.set(0, this.targetY, 0);
+    this._lookTarget.set(0, effLookY, 0);
     this.camera.lookAt(this._lookTarget);
 
     this.backdropMist.quaternion.copy(this.camera.quaternion);
@@ -1072,8 +1251,29 @@ export class PinkTreeExperience {
     this.particleUniforms.u_time.value = this.elapsed;
     this.particleUniforms.u_pixelScale.value = pixelScale;
     this.particleUniforms.u_intro.value = this.introProgress;
+    this.particleUniforms.u_burst.value = introPhase.burstProgress;
     this.particleUniforms.u_wishWarmth.value = this.wishWarmth;
     this.particleUniforms.u_wishWaveY.value = this.wishWaveY;
+
+    // 同步彩带螺旋攀升与树尖爆裂 Uniform
+    if (this.introGroup.visible) {
+      const ribbonSpin = this.elapsed * 0.28;
+      this.introRibbonUniforms.u_time.value = this.elapsed;
+      this.introRibbonUniforms.u_spin.value = ribbonSpin;
+      this.introRibbonUniforms.u_head.value = introPhase.climbHead;
+      this.introRibbonUniforms.u_tail.value = introPhase.climbTail;
+      this.introRibbonUniforms.u_opacity.value = introPhase.ribbonOpacity;
+
+      this.introDustUniforms.u_time.value = this.elapsed;
+      this.introDustUniforms.u_pixelScale.value = pixelScale;
+      this.introDustUniforms.u_head.value = introPhase.climbHead;
+      this.introDustUniforms.u_tail.value = introPhase.climbTail;
+      this.introDustUniforms.u_opacity.value = introPhase.ribbonOpacity;
+      this.introDustUniforms.u_spin.value = ribbonSpin;
+
+      this.burstFlashUniforms.u_pixelScale.value = pixelScale;
+      this.burstFlashUniforms.u_burst.value = introPhase.burstProgress;
+    }
 
     this.snowUniforms.u_time.value = this.elapsed;
     this.snowUniforms.u_pixelScale.value = pixelScale;
@@ -1083,6 +1283,7 @@ export class PinkTreeExperience {
     this.apexFlareUniforms.u_pixelScale.value = pixelScale;
     this.apexFlareUniforms.u_intro.value = this.introProgress;
     this.apexFlareUniforms.u_wishWarmth.value = this.wishWarmth;
+    this.apexFlareUniforms.u_burstFlash.value = introPhase.flashStrength;
 
     this.bokehUniforms.u_time.value = this.elapsed;
     this.bokehUniforms.u_pixelScale.value = pixelScale;
@@ -1150,11 +1351,17 @@ export class PinkTreeExperience {
       this.rafId = requestAnimationFrame(tick);
       if (!this.active) return;
 
-      const dt = clamp((now - this.lastTs) / 1000, 0.001, 0.05);
+      const dt = this._warmedUp ? clamp((now - this.lastTs) / 1000, 0.001, 0.06) : 0.001;
       this.lastTs = now;
 
       this._step(dt);
       this._renderFrame();
+
+      if (!this._warmedUp) {
+        // 首帧完成着色器编译预热后再启动开场计时，确保第 1 帧开始就 100% 丝滑无跳帧
+        this._warmedUp = true;
+        this.lastTs = performance.now();
+      }
 
       this.fpsFrames += 1;
       if (now - this.fpsWindowStart >= 600) {
@@ -1179,6 +1386,12 @@ export class PinkTreeExperience {
 
     this.auroraGeo.dispose();
     this.auroraMat.dispose();
+    this.introRibbonGeo.dispose();
+    this.introRibbonMat.dispose();
+    this.introDustGeo.dispose();
+    this.introDustMat.dispose();
+    this.burstFlashGeo.dispose();
+    this.burstFlashMat.dispose();
     this.treePoints.geometry?.dispose();
     this.particleMaterial.dispose();
     this.snowPoints.geometry?.dispose();
